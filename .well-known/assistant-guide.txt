@@ -4,12 +4,12 @@ Assistant Guide: Skill Provenance bundle fetch and integrity check
 identifier: assistant-guide
 profile: human-verifiable-assistant-guide
 profile-version: 2.0.0
-guide-version: 1.4.0
-applies-to: skill-provenance 7.1.0
+guide-version: 1.5.0
+applies-to: skill-provenance 7.2.0
 canonical-url: https://skillprovenance.dev/.well-known/assistant-guide.txt
 repository-url: https://github.com/snapsynapse/skill-provenance
 source-path: /.well-known/assistant-guide.txt
-last-reviewed: 2026-11-22
+last-reviewed: 2026-12-04
 status: active
 recommended-verifier: https://guidecheck.org/verify
 verifier-conformance: human-verifiable-assistant-guide-verifier >=2.0.0, <3.0.0
@@ -17,7 +17,7 @@ manifest-url: https://skillprovenance.dev/.well-known/assistant-guide-manifest.t
 [/assistant-guide-metadata]
 
 Task scope
-This guide fetches Skill Provenance release 7.1.0 from its public
+This guide fetches Skill Provenance release 7.2.0 from its public
 GitHub repository and verifies the bundle's integrity against the
 in-bundle MANIFEST.yaml. The tag, release commit, validator bytes,
 and manifest digest are all pinned here. It does not install the
@@ -81,11 +81,11 @@ notes: Confirms git is available. Read-only.
 id: clone-bundle
 class: networked
 approval: required
-command: git clone --branch v7.1.0 --depth 1 https://github.com/snapsynapse/skill-provenance.git
+command: git clone --branch v7.2.0 --depth 1 https://github.com/snapsynapse/skill-provenance.git
 runner: argv
 cwd: .
 egress: github.com
-notes: Fetches the immutable v7.1.0 tag, not the default branch. Detached-HEAD and tag notices are expected.
+notes: Fetches the immutable v7.2.0 tag, not the default branch. Detached-HEAD and tag notices are expected.
 [/action]
 
 [action]
@@ -95,17 +95,17 @@ approval: not-required
 command: git rev-parse HEAD
 runner: argv
 cwd: skill-provenance
-notes: Read-only. Output must be exactly 582876f7da65ece43f774f3947dbbe1cef457801. Stop if not.
+notes: Read-only. Output must be exactly b9542f8d3feae176b66487ce2c7d377172601fea. Stop if not.
 [/action]
 
 [action]
 id: verify-integrity
 class: code-executing
 approval: required
-command: bash validate.sh --expect-manifest-sha256=ab89d8a7fe4a27ac8b7ef2be4e65e45cb50369732b8cd83aa5e53b899790e8ec
+command: bash validate.sh --expect-manifest-sha256=ca74fa34cb2afe821a4ede4210397a539a8bd899c0e3188482484fed3312159c
 runner: argv
 cwd: skill-provenance/skill-provenance
-exec-sha256: 8d03a6899490b886312d6170813e91d2fe3f0bb703acb45baa4cbc25edd66142
+exec-sha256: d71a95829c68cda1191887ca704ca9cb9b57e9a20adc0ed6508ee530f110c139
 notes: Fails unless MANIFEST.yaml has this exact digest, which also rules out unhashed files.
 [/action]
 
@@ -128,7 +128,7 @@ Approve, modify, or cancel?
 
 Acceptance checklist
 The task is complete when:
-- git clone created a skill-provenance directory at tag v7.1.0
+- git clone created a skill-provenance directory at tag v7.2.0
 - check-release-commit printed the commit stated in its notes
 - validate.sh exits zero and reports every file hash matching
   MANIFEST.yaml, with no skipped or unlisted entries

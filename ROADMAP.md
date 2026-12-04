@@ -18,7 +18,8 @@
   pushes and deletion, with no bypass actors. Third-party GitHub Actions are
   pinned to immutable commits as of 2026-11-08. The 7.1.0
   release closed the validator items from the 2026-11-22 audit, and
-  GuideCheck guide 1.4.0 pins the release it verifies. The 7.2.0 release
+  GuideCheck guide 1.4.0 pins the release it verifies, and guide 1.5.0
+  moves that pin to 7.2.0. The 7.2.0 release
   makes the validator identify itself and publishes a ledger of released
   validator digests, the first step toward an update and revocation channel
   from the 2026-12-03 audit.

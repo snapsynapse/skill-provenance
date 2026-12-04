@@ -66,15 +66,15 @@ fetches the validator from the `v7.1.0` tag, the release whose
 (`sha256:a8b77531d61b072a35af67a1e4c302217c08f58f62947ad342864a4757572dad`)
 keeps working: it fetches the `v7.0.1` validator.
 
-Release `guidecheck-1.4.0` carries `assistant-guide.txt` (7,937 bytes,
-`sha256:aa5073e648b98cd27b07d2376c13b1dcd6291cf3a667741a485cfb9c165da79b`)
+Release `guidecheck-1.5.0` carries `assistant-guide.txt` (7,937 bytes,
+`sha256:fc5529b550d169da858c382a930c2d253c1f6e61ebe5a0892b244a30d6d4ce82`)
 and its `assistant-guide-manifest.txt` sidecar. It declares GuideCheck
 profile 2.0.0. It applies to bundle release
-`7.1.0` exactly. It clones tag `v7.1.0`, expects release commit
-`582876f7da65ece43f774f3947dbbe1cef457801`, pins `validate.sh` with
-`exec-sha256` `8d03a6899490b886312d6170813e91d2fe3f0bb703acb45baa4cbc25edd66142`,
+`7.2.0` exactly. It clones tag `v7.2.0`, expects release commit
+`b9542f8d3feae176b66487ce2c7d377172601fea`, pins `validate.sh` with
+`exec-sha256` `d71a95829c68cda1191887ca704ca9cb9b57e9a20adc0ed6508ee530f110c139`,
 and runs it with `--expect-manifest-sha256` set to
-`ab89d8a7fe4a27ac8b7ef2be4e65e45cb50369732b8cd83aa5e53b899790e8ec`.
+`ca74fa34cb2afe821a4ede4210397a539a8bd899c0e3188482484fed3312159c`.
 `release-surface-check.sh` checks those four values against the published tag.
 
 GuideCheck Level 4 needs the guide hash on a channel the web host does not
@@ -83,7 +83,11 @@ control. The intended channel is a DNS TXT record at
 `v=1; sha256=<guide-sha256>; url=https://skillprovenance.dev/.well-known/assistant-guide.txt`.
 It must be updated whenever a new guide is published.
 
-The previous guide release, `guidecheck-1.3.0`, carried a 6,973-byte guide
+The previous guide release, `guidecheck-1.4.0`, carried a 7,937-byte guide
+with digest
+`sha256:aa5073e648b98cd27b07d2376c13b1dcd6291cf3a667741a485cfb9c165da79b`
+and pinned bundle release `7.1.0` the same way. The one before it,
+`guidecheck-1.3.0`, carried a 6,973-byte guide
 with digest
 `sha256:0a8d445b0e3ca350ec8d130adabca4f275634a9ac40b32e77200aef22657c362`.
 It cloned the default branch and ran that checkout's validator unpinned.
