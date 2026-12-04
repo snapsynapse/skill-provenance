@@ -18,9 +18,20 @@
   pushes and deletion, with no bypass actors. Third-party GitHub Actions are
   pinned to immutable commits as of 2026-11-08. The 7.1.0
   release closed the validator items from the 2026-11-22 audit, and
-  GuideCheck guide 1.4.0 pins the release it verifies. Still open: build
-  release assets in CI with provenance, run the adversarial agent evals
-  against a model and record the result, and publish the guide hash as a
+  GuideCheck guide 1.4.0 pins the release it verifies. The 7.2.0 release
+  makes the validator identify itself and publishes a ledger of released
+  validator digests, the first step toward an update and revocation channel
+  from the 2026-12-03 audit.
+  It also adds approval binding: a pass can require the manifest digest to
+  be in a list of approved digests kept outside the bundle, and the action
+  reads that list from the base branch on pull requests. Detached signatures
+  stay under Later.
+  A sample Claude Code hook enforces the approved list before a skill
+  loads, and the adversarial agent evals were run against one model for
+  the first time (10 of 10 on 2026-12-04); rerun them each release and on
+  more than one model.
+  Still open: build
+  release assets in CI with provenance, and publish the guide hash as a
   DNS TXT anchor at `_assistant-guide.skillprovenance.dev` so the guide
   reaches GuideCheck Level 4 under profile 2.0.0.
 

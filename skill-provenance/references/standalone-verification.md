@@ -14,8 +14,8 @@ inspect it before running it. Stop if the second command does not print
 Literal
 ```shell
 SP_VERIFY="$(mktemp "${TMPDIR:-/tmp}/skill-provenance-verify.XXXXXX")"
-curl -fsSLo "$SP_VERIFY" https://raw.githubusercontent.com/snapsynapse/skill-provenance/refs/tags/v7.1.0/verify.sh
-echo "4dcbbec84328f8d348bca9056840d80d365ebd01decfbd3ffe944cef82080ef1  $SP_VERIFY" | shasum -a 256 -c
+curl -fsSLo "$SP_VERIFY" https://raw.githubusercontent.com/snapsynapse/skill-provenance/refs/tags/v7.2.0/verify.sh
+echo "160700e30134ffdef800235a95e52b2c26281d294111fd88e0d6fed9f62bf620  $SP_VERIFY" | shasum -a 256 -c
 sed -n '1,220p' "$SP_VERIFY"
 ```
 
@@ -44,7 +44,47 @@ run then fails unless the manifest is that exact file. Without such a digest,
 a passing run shows only that the files agree with the manifest shipped
 beside them.
 
-The wrapper passes only `--strict` and `--expect-manifest-sha256` through. It
+When your organization keeps a list of approved manifest digests, pass it as
+`--approved-manifests=FILE` before the directory. The run then fails unless
+the manifest digest is in that list, and it is always strict. The list must
+sit outside the bundle. Do not create or edit it to make a run pass:
+approval belongs to the owner of the list.
+
+The summary also ends with a `Validator` line: the release and the SHA-256
+of the validator that ran. Through this wrapper that digest always equals the
+wrapper's pin, because the wrapper refuses to run anything else. Run without
+the wrapper, the line is only the validator's own claim. A report with no
+`Validator` line came from a validator older than 7.2.0.
+
+## Check that a validator is current
+
+A wrapper pinned to an old release keeps working, by design, and keeps
+running that release's validator. Nothing in the wrapper or the validator
+contacts the network to ask whether a newer one exists. To find out, hash the
+validator file and look the digest up in the release ledger at
+`https://skillprovenance.dev/validator-releases.txt`. Each line there gives a
+validator digest, the first and last bundle release that shipped it, and one
+of three statuses: `current`, `superseded` (older, with no security fix after
+it), or `unsupported` (older, and missing at least one security fix). A
+digest that is not listed does not match the validator at any release tag.
+
+Replace: PATH_TO_VALIDATOR -> the `validate.sh` file you want to identify
+
+Customize
+```shell
+shasum -a 256 PATH_TO_VALIDATOR
+```
+
+Literal
+```shell
+curl -fsS --proto '=https' https://skillprovenance.dev/validator-releases.txt
+```
+
+The ledger tells you which release a copy is and whether a later security
+fix exists.
+
+The wrapper passes only `--strict`, `--expect-manifest-sha256`, and
+`--approved-manifests` through. It
 never updates a manifest and never allows unlisted files. An empty path or an
 unknown option is an error, not a fallback to another directory.
 

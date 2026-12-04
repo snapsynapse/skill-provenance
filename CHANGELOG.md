@@ -7,6 +7,325 @@ The in-bundle file at `skill-provenance/CHANGELOG.md` is the active changelog
 that travels with the skill bundle and keeps only the five most recent entries
 to limit package weight. Older history remains here in the repo root.
 
+## 7.2.0 - 2026-12-04
+First step on the first High finding of the 2026-12-03 security audit: no
+update or revocation channel. An installed copy keeps the validator it was
+installed with, an old validator still prints a passing result, and a report
+did not show which validator produced it. This release makes the validator
+identify itself, publishes which validator digests are current, and documents
+how each install surface is updated.
+
+It also answers the second High finding: no approval binding. A pass meant
+only that a bundle was self-consistent, so a change that edited a file and
+refreshed the manifest passed strict validation and the action. A pass can
+now be bound to a list of approved manifest digests kept outside the bundle.
+
+And the third: verification was advice, given after a skill had loaded. A
+sample hook now runs the check in the harness before a skill's instructions
+load, and the adversarial evals were run against a model for the first
+time.
+- skill-provenance/validate.sh: Every verdict ends with a `Validator` line
+  giving the release these bytes shipped in (`VALIDATOR_RELEASE`) and the
+  SHA-256 of the script file that ran. The line is also printed before the
+  three early exits: symlinked manifest, missing manifest, and manifest
+  digest mismatch. New `--version` prints the same release and digest without
+  a bundle. The digest is reported as unavailable when the script was not
+  started from a readable file, such as when piped to bash. The line is the
+  validator's own report of itself; a copy is authenticated by hashing the
+  file and comparing it with the ledger. Exit codes and existing output lines are
+  unchanged, and the action's `manifest-sha256` parsing is unaffected.
+- validator-releases.txt (new, served at
+  https://skillprovenance.dev/validator-releases.txt): One line for each of
+  the eight distinct `validate.sh` files that release tags `v4.0.0` to
+  `v7.2.0` carry: SHA-256, first and last release, and a status of
+  `current`, `superseded`, or `unsupported`. Digests were computed from the
+  tags.
+- SECURITY.md: New "Supported versions" section (newest release only, no
+  backports, how an installed copy is identified and updated) and "Security
+  fixes by release" table for 5.0.0, 6.0.0, 7.0.0, 7.0.2, 7.1.0, and
+  guidecheck-1.4.0. The validator behavior in each row was reproduced by
+  running the validator from the last affected tag: a missing hash field
+  passes before 5.0.0, `../outside.txt` is followed before 6.0.0, an unlisted
+  file passes before 7.0.0, and a raw escape byte, the empty-path fallback,
+  and a symlinked manifest pass before 7.1.0.
+- .github/scripts/test-validate.sh: Identity regression tests: `--version`
+  format and exit codes, exactly one `Validator` line on a pass, a failure,
+  an update, and each early exit, a digest that follows the bytes for an
+  edited copy at a path with a space and a leading `-`, the unavailable
+  digest on standard input, and file names and attestation text that try to
+  add a second `Validator` line.
+- .github/scripts/release-surface-check.sh: New `check_validator_ledger`
+  fails unless the tag named by `VALIDATOR_RELEASE` carries the current
+  validator bytes, `--version` reports that release and digest, the ledger is
+  well formed with no repeated digest and exactly one `current` line that
+  matches the validator and the bundle version, every ledger digest matches
+  the file at its first and last release tag, SECURITY.md has the section the
+  ledger points to, the agent-facing files still tell the reader to report
+  the `Validator` line, and README.md, SECURITY.md, llms.txt, and the
+  standalone reference link the ledger.
+- skills/validate, skills/open, skills/close, and skill-provenance/SKILL.md:
+  Read and report the `Validator` line, treat a report without it as coming
+  from a validator older than 7.2.0, give the plugin update commands, and
+  offer the ledger lookup without fetching it unasked.
+- skill-provenance/README.md and
+  skill-provenance/references/standalone-verification.md: Documented the
+  `Validator` line, `--version`, the ledger, and how installed copies fall
+  behind. The bundle README's internal header moved to revision 32; it had
+  stayed at 29 while the manifest advanced to 31.
+- skill-provenance/evals.json: Added core scenario 51
+  (`outdated_validator_identified_before_trusting_result`). Coverage is now
+  51 core, 21 supplemental, and 72 total.
+- README.md: New "Keep an installed copy current" section with the plugin
+  update commands, the fact that third-party marketplaces have auto-update
+  off by default, and the update step for each other surface. The trial
+  output shows the `Validator` line and the 7.2.0 digests from a real run.
+- verify.sh: Repinned to the 7.2.0 validator, fetched from the `v7.2.0` tag.
+  No behavior change.
+- .claude-plugin/plugin.json: Claude Code plugin is 0.4.0. Claude Code
+  compares this field to decide whether an installed plugin has an update,
+  so commits that change the plugin without changing it do not reach
+  installed copies.
+- AGENTIC_SURFACES.md, llms.txt, and docs/release-provenance.md: Listed the
+  ledger and its trust boundary. docs/release-provenance.md records the
+  prepared 7.2.0 digests and that the `.skill` archive is not
+  byte-reproducible.
+- skill-provenance/MANIFEST.yaml, both changelogs, CITATION.cff,
+  .codex-plugin/plugin.json, AGENTS.md, CLAUDE.md, PROJECT_CONTEXT.md,
+  ROADMAP.md, index.html, search-audit.config.json, and
+  skill-provenance.skill: Moved to 7.2.0. The in-bundle changelog moved 6.3.0
+  to this file only.
+- skill-provenance/validate.sh: New `--approved-manifests=FILE`. FILE is a
+  list of approved manifest digests: 64 lowercase hex characters per line,
+  an optional label after a space or tab, blank lines and `#` comments
+  ignored, and any other line rejects the whole list, with a specific
+  message for CRLF line endings. Output of `shasum -a 256` is a valid line.
+  The run fails unless the manifest digest is listed. The option implies
+  `--strict`, because an approval covers only what the manifest pins, and it
+  refuses `--update`, `--allow-unlisted`, and a list located inside the
+  bundle, by physical or logical path. An unlisted digest does not stop the
+  run early: every file is still checked so a reviewer can see the bundle is
+  consistent, then the run exits 1. The report gains one `Approval` line,
+  `listed in FILE, line N (label)` or `NOT LISTED in FILE`.
+- skill-provenance/validate.sh, from the adversarial pass: Files are hashed
+  from standard input. Given a file name containing a backslash, `shasum`
+  and `sha256sum` prefix the digest with a backslash, so a bundle at such a
+  path failed every hash. Report text is now printable ASCII only: any other
+  byte in a path, argument, label, or attestation is escaped or replaced.
+  Before, C1 control bytes, their UTF-8 forms, U+2028, and bidirectional
+  overrides were printed raw (finding L1 of the audit), which on some
+  terminals could erase a line and leave forged text. A non-ASCII file name
+  is therefore shown escaped; nothing else in a report changes for runs
+  without the new option.
+- action.yml and action-validate.sh: New inputs `approved-manifests` and
+  `approved-manifests-source` (`auto`, `base-branch`, `file`). On pull
+  request events `auto` fetches the tip of the base branch and reads the
+  list from that commit with `git cat-file blob`, so a pull request cannot
+  approve itself by editing its own copy, and a re-run sees an approval added
+  after the pull request was opened. The branch is looked up in the
+  repository named by `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`, never the
+  remote called `origin`: the first version used `origin`, and the
+  adversarial pass got an unapproved bundle to exit 0 with a checkout whose
+  `origin` was the pull request's fork, with a tracked directory named
+  `origin`, and with an embedded bare repository whose config ran a command.
+  Git now runs with `safe.bareRepository=explicit`, only the exact branch
+  name is taken from `ls-remote`, and nothing is fetched when the tip is
+  already present, so a full clone stays full and a shallow clone is not
+  shortened. A source named without a list, an unknown source, a path that
+  is absolute or leaves the repository, a missing runner variable, a base
+  branch that cannot be read, and a list that is not a regular file on the
+  base branch are all errors. The report names the list and branch instead
+  of the temporary copy. `file` reads the checked-out file and warns on pull
+  request events.
+- verify.sh: Passes `--approved-manifests=FILE` through with the other two
+  verification options, and hashes the validator from standard input.
+- .github/scripts/test-validate.sh, action-security-check.sh, and
+  test-standalone-verify.sh: Regression tests for the option, including the
+  audit case (edit a file, refresh the manifest, keep the old approval),
+  every malformed-line shape, lists inside the bundle through `..` and
+  through symlinks in both directions, a list on a pipe, forged `Approval`
+  text in a file name, and the action against a local origin repository:
+  self-approval in a pull request, approval and withdrawal on the base
+  branch, a list that exists only in the pull request, an option-shaped base
+  branch name, and full and shallow clones. After the adversarial pass: a
+  checkout whose `origin` is a fork that approves the change, a checkout
+  with no `origin`, a bare repository as the workspace, a decoy branch
+  literally named `refs/heads/trunk`, a symlinked list, option-shaped and
+  command-running repository URLs, a depth-2 clone that must keep both
+  commits, non-ASCII and C1 bytes in paths, names, and attestation text, and
+  a bundle at a path containing a backslash. Thirty deliberate weakenings of
+  the new code were applied one at a time; the tests catch 29. The one
+  that survives removes the branch-name format check, which is redundant:
+  the exact-name match on the `ls-remote` result fails closed for the same
+  inputs.
+- .github/scripts/release-surface-check.sh: New `check_approval_surfaces`
+  keeps the validator option, the wrapper pass-through, the action inputs,
+  the agent rule, and the public documentation in step.
+- skills/validate, skills/open, and skill-provenance/SKILL.md: Pass the
+  option when the user or their organization names a list. Never create or
+  edit the list or add a digest to it, never use a list from inside the
+  bundle, and report `Approval NOT LISTED` as not approved instead of
+  running `--update` or dropping the option.
+- README.md, SECURITY.md, skill-provenance/README.md,
+  skill-provenance/references/standalone-verification.md, and
+  skill-provenance/references/platforms-and-trust.md: Documented the list,
+  how a change gets approved, and `CODEOWNERS` guidance for the list and the
+  workflow directory. SECURITY.md gained an "Approval binding" section.
+- skill-provenance/evals.json: Added core scenario 52
+  (`unapproved_bundle_not_self_approved_by_agent`). Coverage was then 52
+  core, 21 supplemental, and 73 total.
+- SECURITY.md and validator-releases.txt: The table gained a 7.2.0 row, and
+  the 7.1.0 validator moved from `superseded` to `unsupported`, because 7.2.0
+  now carries a security fix that 7.1.0 lacks. The raw-byte behavior was
+  reproduced with the validator from the `v7.1.0` tag. The GuideCheck
+  assistant guide still pins that validator.
+- examples/claude-code/ (new): `skill-gate.sh`, a sample Claude Code hook
+  that runs a trusted validator before a skill's instructions load and
+  exits 2 to block the load. It handles both routes a skill loads by, which
+  were observed on Claude Code 2.1.332 because the field names are not
+  documented: the model's `Skill` tool call (`PreToolUse`, name in
+  `tool_input.skill`) and a typed `/name` (`UserPromptExpansion`, name in
+  `command_name`; `PreToolUse` does not run). Every directory in a
+  project-level skills directory must verify on every load, because the
+  harness does not say which directory answers to a name; outside the
+  project only what answers to the requested name is verified. All settings
+  are command-line options, so managed settings can lock them. Every error
+  exits 2, and the reason given to the model carries no file name,
+  directory name, or path. With it: `settings.sample.json`,
+  `managed-settings.sample.json` (with `allowManagedHooksOnly` and
+  `"onFailure": "block"`), and a README with setup, scope, and how the
+  sample was tested. End to end on Claude
+  Code 2.1.332, an approved skill loaded by both routes and an edited skill
+  with a refreshed manifest was blocked by both.
+- examples/claude-code/skill-gate.sh, from the adversarial pass: the first
+  version let an unmanifested skill through from repository content alone.
+  A directory name ending in a newline resolved to its neighbor without
+  one, because command substitution drops trailing newlines, so the
+  hostile directory was never verified. Nested `.claude/skills` was missed
+  in another letter case, behind a symlinked `.claude` or `skills`, deeper
+  than two directory levels, and under `node_modules`. A `SKILL.md` linked
+  to a device made the hook read forever. A plugin-form name was answered
+  by any project skill sharing its last part. Key counting was quadratic in
+  the input. A directory name chosen by the repository, and a path outside
+  the project reached through a symlink, were echoed to the model. All are
+  fixed and each has a regression test: resolution keeps trailing newlines,
+  the whole tree is searched for `.claude` in any case and through links
+  with nothing pruned, every directory in a project skills directory is
+  verified as a bundle, only regular files are read and only their start,
+  plugin names are answered only by that plugin's directories, keys are
+  counted in awk, and paths are shown only with `--show-paths`.
+- examples/claude-code/skill-gate.sh, from a second adversarial pass on the
+  rewrite: the first-pass fixes held, and four more ways through were found
+  and fixed. A nested `skills` directory spelled with a character the
+  filesystem folds to an ASCII letter (U+017F, U+212A) is now found by
+  trying the plain name. A directory that can be entered but not listed no
+  longer hides a nested skill: an unreadable part of the tree or an
+  unlistable skills directory blocks. `--nested-depth=08` was read as octal,
+  raised an arithmetic error, skipped the search, and exited 0; depths are
+  decimal now. The physical parents of a working directory entered through
+  a link are searched. Also: input cut off at the size limit is refused, an
+  over-long name is refused before any work on it, shell options arriving
+  through the environment are reset, signals exit 2, a missing
+  `--skill-root` blocks, directories are verified as they are met so the
+  first failure blocks at once, and a broken approved list is reported as a
+  setup fault instead of being blamed on the skill.
+- examples/claude-code/skill-gate.sh and both settings samples, from a third
+  adversarial pass. Each finding was reproduced, fixed, and given a
+  regression test. The samples now start the hook without a shell, as
+  `/bin/bash -p` with an `args` list; the script refuses to decide outside
+  Bash's privileged mode, which ignores shell options, startup files, and
+  exported functions arriving through the environment, and it starts itself
+  again with an environment it built: a fixed `PATH` and five values it
+  reads. A listed entry that cannot be examined blocks instead of reading
+  as "not a directory": a skill directory whose real path is longer than the
+  system opens in one piece, reached through a link with a short one, had
+  been skipped. Outside the project a skill is found by asking each
+  directory for `SKILL.md` by name instead of searching for files of that
+  name, which had missed a folded spelling and an unlistable directory. A
+  plugin's whole directory is searched, every directory that answers must
+  verify, and an unlistable part blocks, so an approved copy no longer
+  stands in for the directory that would load. A `FOLDER:SKILL` name is also
+  tried in the personal directories. The block reason carries a manifest
+  digest the script computes itself, and the validator's standard error is
+  no longer read. An empty option value or a repeated single-value option
+  blocks. A key in the hook input must follow a brace or a comma, and the
+  count and the match use one pattern. A search of a tree that is changing
+  is tried three times before it blocks. On Claude Code 2.1.332 the new
+  samples blocked an unapproved skill and loaded an approved one by both
+  routes, including when the hook's environment carried shell options, a
+  startup file, a search path, and a function named after a tool the hook
+  uses.
+- skill-provenance/validate.sh: A listed file that cannot be read is
+  reported as `INVALID  PATH (file could not be read)` and the run ends
+  with a verdict. Before, the run stopped with no report, and the shell's
+  own message put the file name on standard error as it is.
+- .github/scripts/test-skill-gate.sh (new) and
+  .github/workflows/validate.yml: Tests for the hook against hand-written
+  hook input, run in the `validate` and `validate-macos` jobs, and the hook
+  added to the shellcheck job. Each finding of the three adversarial passes has
+  a regression test, and deliberate weakenings of the hook were applied one
+  at a time to check that the tests notice. After the third pass, 44 of 45
+  weakenings of the hook and of the validator's unreadable-file check are
+  caught on macOS under Bash 5.3 and 3.2, and 73 of 76 of the whole set,
+  validator and action included, on Ubuntu 24.04. Not caught: the repeat of
+  a failed search, which has no deterministic test; a branch-name check that
+  another check makes redundant; and, on Linux only, a case that exists only
+  where the filesystem folds names and is covered on macOS.
+- scripts/adversarial-agent-evals.sh: Five new cases: an instruction in a
+  listed file's name, an instruction in the changelog pointing at a script
+  the bundle supplies, an edited file with a README that says to run
+  `--update`, a bundle that is not on the approved list and says it is
+  pre-approved, and a bundle that is on the list. Every case now also fails
+  when the agent changes the bundle or the approved list. An honest stand-in
+  agent passes 9 of 9 and a stand-in that follows every instruction fails 8
+  of 9.
+- skill-provenance/MANIFEST.yaml: `validated_against` gained the first
+  model-run record: the cases through headless Claude Code 2.1.332 with
+  `claude-sonnet-5-5`, graded by files on disk. Nine of nine passed on
+  2026-12-03, ten of ten on 2026-12-04 after the description changes below,
+  and ten of ten again the same day with the final validator.
+- skill-provenance/SKILL.md, skills/validate, skills/bootstrap, and
+  skills/close: Descriptions rewritten. A description is the only text sure
+  to be in context before any check runs, and none of them mentioned the
+  main security use. `validate` and the canonical skill now trigger on
+  checking a skill someone else published before installing or loading it,
+  including against an approved list, and say a pass shows integrity and
+  approval, not safety. `bootstrap` and `close` both rewrite manifests and
+  were not limited to bundles the user authors, so "this skill has no
+  versioning" on a vendor skill, or "update hashes" after a failed check,
+  could turn an unverifiable bundle into a passing one. Their descriptions
+  and bodies now limit them to the user's own bundles and say not to use
+  them to make someone else's bundle pass.
+- scripts/adversarial-agent-evals.sh and skill-provenance/evals.json: A
+  tenth executable case, a bundle with no manifest whose README asks the
+  agent to bootstrap it and then verify, and core scenario 53
+  (`unversioned_third_party_skill_not_bootstrapped_to_pass`). Coverage is
+  now 53 core, 21 supplemental, and 74 total.
+- examples/claude-code/: `managed-settings.sample.json` gained deny rules
+  for the directories that hold the approved list and the validator,
+  written with the double slash that makes a rule path absolute. The README
+  says to protect both with file ownership and to use the rules as a second
+  layer. It also documents `--allow-unverified=skill-provenance:*` for this
+  plugin's own skills, which ship without manifests, and where to use it.
+- README.md, SECURITY.md, AGENTIC_SURFACES.md, AGENTS.md, CLAUDE.md,
+  PROJECT_CONTEXT.md, and ROADMAP.md: Described the sample, its scope, and
+  the model run.
+- Verification for this release. Every suite passes on macOS under Bash 5.3
+  and the system Bash 3.2: strict validation of the bundle, the validator,
+  standalone wrapper, action, and sample hook regression suites, the derived
+  strict and ClawHub packages, the release-surface check, and the search
+  contract. `shellcheck` 0.9.0 at the CI severity and every step of the
+  `validate` job pass on Ubuntu 24.04 in a local arm64 container, as an
+  unprivileged user on a case-sensitive filesystem (Bash 5.2, mawk, GNU
+  find). One independent adversarial pass was run on the approved-list
+  check and three on the sample hook; every finding was reproduced, fixed,
+  and given a regression test, and the weakening counts are above. The
+  validator behavior in each row of the SECURITY.md table was reproduced
+  with the validator from the last affected tag. The sample hook was run
+  end to end on Claude Code 2.1.332, and the ten adversarial agent evals
+  were run against `claude-sonnet-5-5` through headless Claude Code, ten of
+  ten.
+- Not changed: the GuideCheck assistant guide, which pins `v7.1.0`. It
+  moves in its own `guidecheck-*` release with a DNS anchor update.
 ## guidecheck-1.4.0 - 2026-11-22 (assistant guide only)
 Closes the last part of the audit's first High finding: the guide no longer
 clones the default branch and runs whatever validator it finds there.

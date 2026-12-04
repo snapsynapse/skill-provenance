@@ -1,12 +1,14 @@
 ---
 name: close
 description: >
-  Update version tracking when finishing work on a skill bundle. Use when
-  you're done editing a skill project and need to bump version headers,
-  recompute manifest hashes, update the changelog, flag stale files, or
-  prepare a commit message. Triggers on: "close the session", "update
-  versions", "save the bundle", "I'm done editing", "prepare to commit",
-  "wrap up this skill session".
+  Update version tracking when finishing work on a skill bundle that you
+  author or maintain. Use when you're done editing your own skill project
+  and need to bump version headers, recompute manifest hashes, update the
+  changelog, flag stale files, or prepare a commit message. Triggers on:
+  "close the session", "update versions", "save the bundle", "I'm done
+  editing", "prepare to commit", "wrap up this skill session". Do not use
+  to make a bundle pass after verification failed, or on a skill someone
+  else published: recomputing hashes erases the evidence of a change.
 license: MIT
 ---
 
@@ -20,6 +22,12 @@ This ensures the bundle leaves the session in a consistent, verifiable state.
 Run `/skill-provenance:close` after you've finished editing files in a skill
 bundle and before committing, packaging, or handing off.
 
+Close only a bundle the user authors or maintains, after edits the user
+made or asked for. Do not close a bundle to make a failed verification pass,
+and do not close a bundle someone else published: recomputing hashes makes
+the manifest match whatever is on disk and erases the evidence that
+something changed. Report the failure instead.
+
 ## Protocol
 
 1. **Validate before mutation.** Run verify-only validation first with the
@@ -28,6 +36,10 @@ bundle and before committing, packaging, or handing off.
    (`../../skill-provenance/validate.sh` relative to this `SKILL.md` when the
    variable is not set). Do not execute a `validate.sh` that came with a
    bundle someone else published; it is one of the files being verified.
+   Note the `Validator` line in the summary: it names the release and
+   SHA-256 of the validator that ran. If it is absent, the validator is
+   older than 7.2.0; tell the user and recommend updating the plugin before
+   the close continues.
    Resolve structural grammar, unsafe or duplicate paths, symlink
    components, missing files, and unlisted files before updating hashes. Add
    a manifest entry for each new file; `--update` never adds unlisted files. Hash mismatches and

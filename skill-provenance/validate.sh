@@ -9,7 +9,10 @@
 #   ./validate.sh --strict [...]            Fail on any file that is not hashed
 #   ./validate.sh --expect-manifest-sha256=HEX [...]
 #                                           Fail unless MANIFEST.yaml has this digest
+#   ./validate.sh --approved-manifests=FILE [...]
+#                                           Fail unless FILE lists the manifest digest
 #   ./validate.sh -- path                   End of options; path may start with '-'
+#   ./validate.sh --version                 Print this validator's release and SHA-256
 #   ./validate.sh --help                    Show usage
 #
 #   If no path given, uses the directory containing this script. An empty
@@ -23,6 +26,17 @@
 #   out of band, such as a release note or a reviewed base branch. Without
 #   it a passing run shows only that the files agree with the manifest
 #   shipped beside them.
+#
+#   --approved-manifests binds the run to a list of approved manifest digests
+#   kept outside the bundle, so a pass means "approved", not only
+#   "self-consistent". FILE holds one approval per line: 64 lowercase hex
+#   characters, then an optional label after a space or tab. Blank lines and
+#   lines starting with '#' are ignored; any other line rejects the whole
+#   list. The output of `shasum -a 256 path/MANIFEST.yaml` is a valid line.
+#   The option implies --strict, because an approval covers only what the
+#   manifest pins, and it cannot be combined with --update. A list inside the
+#   bundle under review is rejected: a publisher cannot approve itself. The
+#   list is only as trustworthy as the control over who can change it.
 #   MANIFEST.yaml is treated as the control file and is not self-hashed.
 #   The files inventory uses a constrained line-oriented grammar: `files:` at
 #   column 1, `  - path: <unquoted-relative-path>`, and `    hash: <value>`.
@@ -39,6 +53,15 @@
 #   is reported after the hash results. Attestation is informational only:
 #   it never changes the exit code. Integrity gates, attestation informs.
 #
+#   Every report ends with a `Validator` line naming the release these
+#   validator bytes shipped in and the SHA-256 of the script file that ran.
+#   Both are reported by the validator about itself, so they identify an
+#   honest copy and say nothing about a hostile one. To authenticate a
+#   validator, hash the file yourself and compare the result with a digest
+#   published outside it, such as validator-releases.txt in the canonical
+#   repository. A report with no `Validator` line came from a validator older
+#   than 7.2.0.
+#
 # Exit codes:
 #   0 = all files present and hashes match (verify) or updated (update)
 #   1 = mismatches, missing files, unlisted files, a rejected manifest, or
@@ -50,10 +73,22 @@ export LANG=C
 
 set -euo pipefail
 
+# A bundle release whose tag carries exactly these validator bytes. Change it
+# in the same edit as any other change to this file: release-surface-check.sh
+# fails when the named tag holds different bytes.
+VALIDATOR_RELEASE="7.2.0"
+VALIDATOR_IDENTITY="$VALIDATOR_RELEASE (digest unavailable)"
+SHOW_VERSION=0
+
 MODE="verify"
 ALLOW_UNLISTED=0
 STRICT=0
+STRICT_OPTION="--strict"
 EXPECTED_MANIFEST_SHA256=""
+APPROVED_FILE=""
+APPROVED_SET=0
+APPROVAL_LINE=""
+approval_errors=0
 BUNDLE_DIR=""
 BUNDLE_DIR_SET=0
 END_OF_OPTIONS=0
@@ -71,19 +106,25 @@ Usage:
   ./validate.sh --strict [...]            Fail on any file that is not hashed
   ./validate.sh --expect-manifest-sha256=HEX [...]
                                           Fail unless MANIFEST.yaml has this digest
+  ./validate.sh --approved-manifests=FILE [...]
+                                          Fail unless FILE lists the manifest digest
   ./validate.sh -- path                   End of options; path may start with '-'
+  ./validate.sh --version                 Print this validator's release and SHA-256
   ./validate.sh --help                    Show usage
 EOF
 }
 
-# Render untrusted text for a report line. Control characters are escaped so
-# manifest content, file names, and arguments cannot forge, erase, or recolor
-# report lines on a terminal. The result is left in SHOWN to avoid a subshell
-# for every file.
+# Render untrusted text for a report line. Anything that is not printable
+# ASCII is escaped, so manifest content, file names, and arguments cannot
+# forge, erase, reorder, or recolor report lines on a terminal. That covers
+# the C0 controls, and, because the locale is C, every byte above 0x7e: the
+# C1 controls, their UTF-8 forms, line separators, and bidirectional
+# overrides all arrive as such bytes. A non-ASCII name is shown escaped, not
+# raw. The result is left in SHOWN to avoid a subshell for every file.
 SHOWN=""
 printable() {
   SHOWN="$1"
-  if [[ "$1" == *[[:cntrl:]]* ]]; then
+  if [[ "$1" == *[^[:print:]]* ]]; then
     SHOWN="$(printf '%q' "$1")"
   fi
 }
@@ -136,6 +177,19 @@ for arg in "$@"; do
         fi
         continue
         ;;
+      --approved-manifests=*)
+        APPROVED_FILE="${arg#--approved-manifests=}"
+        APPROVED_SET=1
+        if [ -z "$APPROVED_FILE" ]; then
+          echo "ERROR: --approved-manifests needs a file path"
+          exit 1
+        fi
+        continue
+        ;;
+      --version)
+        SHOW_VERSION=1
+        continue
+        ;;
       --help|-h)
         usage
         exit 0
@@ -163,12 +217,27 @@ for arg in "$@"; do
   BUNDLE_DIR_SET=1
 done
 
+# An approval covers only what the manifest pins. A `hash: null` opt-out or
+# an allowed unlisted file could change after approval without changing the
+# approved digest, so an approval check is always a strict one. Update mode
+# rewrites the manifest, which no earlier approval can cover.
+if [ "$APPROVED_SET" -eq 1 ]; then
+  if [ "$MODE" = "update" ]; then
+    echo "ERROR: --approved-manifests cannot be combined with --update"
+    exit 1
+  fi
+  if [ "$STRICT" -eq 0 ]; then
+    STRICT=1
+    STRICT_OPTION="--approved-manifests"
+  fi
+fi
+
 if [ "$STRICT" -eq 1 ] && [ "$ALLOW_UNLISTED" -eq 1 ]; then
-  echo "ERROR: --strict cannot be combined with --allow-unlisted"
+  echo "ERROR: $STRICT_OPTION cannot be combined with --allow-unlisted"
   exit 1
 fi
 
-if [ "$BUNDLE_DIR_SET" -eq 0 ]; then
+if [ "$SHOW_VERSION" -eq 0 ] && [ "$BUNDLE_DIR_SET" -eq 0 ]; then
   BUNDLE_DIR="$(cd "$(dirname "$0")" && pwd)"
 fi
 printable "$BUNDLE_DIR"
@@ -183,14 +252,37 @@ case "$BUNDLE_DIR" in
 esac
 MANIFEST="$BUNDLE_DIR/MANIFEST.yaml"
 
-# Detect available SHA-256 command (macOS uses shasum, Linux uses sha256sum)
+# Detect available SHA-256 command (macOS uses shasum, Linux uses sha256sum).
+# The file is read on standard input: given a file name that contains a
+# backslash or a newline, both tools put a backslash in front of the digest.
 if command -v shasum >/dev/null 2>&1; then
-  sha256_hash() { shasum -a 256 "$1" | awk '{print $1}'; }
+  sha256_hash() { shasum -a 256 < "$1" | awk '{print $1}'; }
 elif command -v sha256sum >/dev/null 2>&1; then
-  sha256_hash() { sha256sum "$1" | awk '{print $1}'; }
+  sha256_hash() { sha256sum < "$1" | awk '{print $1}'; }
 else
   echo "ERROR: neither shasum nor sha256sum found"
   exit 1
+fi
+
+# Identify the validator that is running: its release and the SHA-256 of the
+# script file. The digest is taken once, before any bundle content is read.
+# It is unavailable when the script was not started from a readable file,
+# for example when it was piped to bash on standard input.
+VALIDATOR_SELF="${BASH_SOURCE[0]:-}"
+case "$VALIDATOR_SELF" in
+  ""|/*) ;;
+  *) VALIDATOR_SELF="./$VALIDATOR_SELF" ;;
+esac
+if [ -n "$VALIDATOR_SELF" ] && [ -f "$VALIDATOR_SELF" ] && [ -r "$VALIDATOR_SELF" ]; then
+  if VALIDATOR_SELF_SHA256="$(sha256_hash "$VALIDATOR_SELF" 2>/dev/null)" &&
+    [[ "$VALIDATOR_SELF_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+    VALIDATOR_IDENTITY="$VALIDATOR_RELEASE sha256:$VALIDATOR_SELF_SHA256"
+  fi
+fi
+
+if [ "$SHOW_VERSION" -eq 1 ]; then
+  echo "skill-provenance validate.sh $VALIDATOR_IDENTITY"
+  exit 0
 fi
 
 # The manifest is the control file. A symlink would let it live outside the
@@ -198,11 +290,13 @@ fi
 # travel with them.
 if [ -L "$MANIFEST" ]; then
   echo "INVALID  MANIFEST.yaml (the manifest must be a regular file inside the bundle, not a symlink)"
+  echo "Validator $VALIDATOR_IDENTITY"
   exit 1
 fi
 
 if [ ! -f "$MANIFEST" ]; then
   echo "ERROR: MANIFEST.yaml not found in $BUNDLE_SHOWN"
+  echo "Validator $VALIDATOR_IDENTITY"
   exit 2
 fi
 
@@ -213,12 +307,124 @@ if BUNDLE_RESOLVED="$(cd "$BUNDLE_DIR" 2>/dev/null && pwd -P)"; then
   BUNDLE_SHOWN="$SHOWN"
 fi
 
-MANIFEST_SHA256="$(sha256_hash "$MANIFEST")"
+MANIFEST_SHA256="$(sha256_hash "$MANIFEST" 2>/dev/null)" || MANIFEST_SHA256=""
+if ! [[ "$MANIFEST_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+  echo "ERROR: MANIFEST.yaml could not be hashed"
+  echo "Validator $VALIDATOR_IDENTITY"
+  exit 1
+fi
 if [ -n "$EXPECTED_MANIFEST_SHA256" ] && [ "$MANIFEST_SHA256" != "$EXPECTED_MANIFEST_SHA256" ]; then
   echo "INVALID  MANIFEST.yaml (digest does not match --expect-manifest-sha256)"
   echo "  expected: $EXPECTED_MANIFEST_SHA256"
   echo "  actual:   $MANIFEST_SHA256"
+  echo "Validator $VALIDATOR_IDENTITY"
   exit 1
+fi
+
+# Look the manifest digest up in a list of approved digests kept outside the
+# bundle. The list is data: each line is a digest and an optional label, and
+# a line of any other shape rejects the whole list instead of being skipped.
+# An unlisted digest does not stop the run here. The files are still checked,
+# so a reviewer can see whether the bundle they are asked to approve is
+# self-consistent, and the run then fails.
+reject_approved_list() {
+  echo "ERROR: --approved-manifests $1"
+  echo "Validator $VALIDATOR_IDENTITY"
+  exit 1
+}
+
+if [ "$APPROVED_SET" -eq 1 ]; then
+  printable "$APPROVED_FILE"
+  APPROVED_SHOWN="$SHOWN"
+  case "$APPROVED_FILE" in
+    /*) ;;
+    *) APPROVED_FILE="./$APPROVED_FILE" ;;
+  esac
+  if [ ! -e "$APPROVED_FILE" ]; then
+    reject_approved_list "file not found: $APPROVED_SHOWN"
+  fi
+  if [ -d "$APPROVED_FILE" ] || [ ! -r "$APPROVED_FILE" ]; then
+    reject_approved_list "is not a readable file: $APPROVED_SHOWN"
+  fi
+
+  # A list shipped inside the bundle is the publisher approving itself.
+  # Compare both the physical and the logical location, so neither a
+  # symlinked directory nor a `..` component hides where the file sits.
+  approved_parent="${APPROVED_FILE%/*}"
+  for pwd_mode in -P -L; do
+    approved_where="$(cd "$approved_parent" 2>/dev/null && pwd "$pwd_mode")" ||
+      reject_approved_list "directory cannot be resolved: $APPROVED_SHOWN"
+    bundle_where="$(cd "$BUNDLE_DIR" 2>/dev/null && pwd "$pwd_mode")" ||
+      reject_approved_list "cannot be checked because the bundle directory cannot be resolved"
+    case "$approved_where/" in
+      "$bundle_where"/*)
+        reject_approved_list "must name a list kept outside the bundle it approves: $APPROVED_SHOWN"
+        ;;
+    esac
+  done
+
+  if ! approval_result="$(awk -v want="$MANIFEST_SHA256" '
+      {
+        line = $0
+        if (line == "" || substr(line, 1, 1) == "#") next
+        probe = line
+        gsub(/\t/, " ", probe)
+        if (probe ~ /\r$/) {
+          bad = NR
+          carriage = 1
+          exit
+        }
+        digest = substr(probe, 1, 64)
+        rest = substr(probe, 65)
+        if (length(digest) != 64 || digest ~ /[^a-f0-9]/ ||
+            probe ~ /[[:cntrl:]]/ ||
+            (rest != "" && substr(rest, 1, 1) != " ")) {
+          bad = NR
+          exit
+        }
+        entries++
+        if (!found && digest == want) {
+          found = NR
+          label = rest
+          sub(/^ +/, "", label)
+          sub(/ +$/, "", label)
+          if (length(label) > 80) label = substr(label, 1, 80) "..."
+        }
+      }
+      END {
+        if (bad && carriage) print "carriage\t" bad
+        else if (bad) print "invalid\t" bad
+        else if (found) print "listed\t" found "\t" label
+        else print "unlisted\t" entries + 0
+      }
+    ' < "$APPROVED_FILE")"; then
+    reject_approved_list "could not be read: $APPROVED_SHOWN"
+  fi
+
+  case "$approval_result" in
+    invalid$'\t'*)
+      reject_approved_list "line ${approval_result#*$'\t'} of $APPROVED_SHOWN is not 64 lowercase hex characters followed by an optional label"
+      ;;
+    carriage$'\t'*)
+      reject_approved_list "line ${approval_result#*$'\t'} of $APPROVED_SHOWN ends with a carriage return; save the list with LF line endings"
+      ;;
+    listed$'\t'*)
+      approval_fields="${approval_result#*$'\t'}"
+      APPROVAL_LINE="Approval listed in $APPROVED_SHOWN, line ${approval_fields%%$'\t'*}"
+      approval_label="${approval_fields#*$'\t'}"
+      if [ -n "$approval_label" ]; then
+        printable "$approval_label"
+        APPROVAL_LINE="$APPROVAL_LINE ($SHOWN)"
+      fi
+      ;;
+    unlisted$'\t'*)
+      APPROVAL_LINE="Approval NOT LISTED in $APPROVED_SHOWN (${approval_result#*$'\t'} approved digests read)"
+      approval_errors=1
+      ;;
+    *)
+      reject_approved_list "could not be read: $APPROVED_SHOWN"
+      ;;
+  esac
 fi
 
 errors=0
@@ -438,7 +644,7 @@ for ((i = 0; i < ${#paths[@]}; i++)); do
 
   if [ "$hash_state" = "null" ]; then
     if [ "$STRICT" -eq 1 ]; then
-      echo "INVALID  $shown (hash: null opt-out is not allowed with --strict)"
+      echo "INVALID  $shown (hash: null opt-out is not allowed with $STRICT_OPTION)"
       errors=$((errors + 1))
       continue
     fi
@@ -447,7 +653,16 @@ for ((i = 0; i < ${#paths[@]}; i++)); do
     continue
   fi
 
-  actual=$(sha256_hash "$filepath")
+  # A file that cannot be read is reported like any other failure. Left to
+  # the shell, the run would stop without a verdict and the shell's own
+  # message would carry the file name as it is.
+  actual="$(sha256_hash "$filepath" 2>/dev/null)" || actual=""
+  if ! [[ "$actual" =~ ^[a-f0-9]{64}$ ]]; then
+    echo "INVALID  $shown (file could not be read)"
+    errors=$((errors + 1))
+    checked=$((checked + 1))
+    continue
+  fi
 
   if [ "$MODE" = "update" ]; then
     if [ "$hash_state" != "valid" ] || [ "$actual" != "$expected" ]; then
@@ -587,6 +802,7 @@ if [ "$ALLOW_UNLISTED" -eq 0 ]; then
 fi
 
 errors=$((errors + manifest_errors))
+errors=$((errors + approval_errors))
 
 if [ "$MODE" = "update" ] && [ "$updated" -gt 0 ] && [ "$errors" -eq 0 ]; then
   # mktemp creates 0600 files. Copy the manifest over the temporary file
@@ -653,11 +869,11 @@ fi
 # reason to fail the pin.
 report_attestation() {
   awk '
-    # Attestation text is written by the bundle publisher. Strip control
-    # characters and cap the length so it cannot restyle the report or bury
-    # it under a long message.
+    # Attestation text is written by the bundle publisher. Replace anything
+    # that is not printable ASCII and cap the length so it cannot restyle the
+    # report or bury it under a long message.
     function clean(text) {
-      gsub(/[[:cntrl:]]/, "?", text)
+      gsub(/[^[:print:]]/, "?", text)
       if (length(text) > 80) text = substr(text, 1, 80) "..."
       return text
     }
@@ -733,6 +949,10 @@ report_attestation
 echo ""
 echo "Bundle   $BUNDLE_SHOWN"
 echo "Manifest sha256:$MANIFEST_SHA256"
+if [ -n "$APPROVAL_LINE" ]; then
+  echo "$APPROVAL_LINE"
+fi
+echo "Validator $VALIDATOR_IDENTITY"
 if [ "$MODE" = "update" ]; then
   echo "Checked $checked files, skipped $skipped, unlisted $unlisted, updated $updated"
   if [ "$errors" -gt 0 ]; then
@@ -749,6 +969,9 @@ else
   if [ "$errors" -gt 0 ]; then
     if [ "$unlisted" -gt 0 ] && [ "$ALLOW_UNLISTED" -eq 0 ]; then
       echo "Unlisted entries fail verification; list them in MANIFEST.yaml or remove them."
+    fi
+    if [ "$approval_errors" -gt 0 ]; then
+      echo "Not approved: this manifest digest is not in the approved list. Only the owner of that list can add it."
     fi
     exit 1
   fi

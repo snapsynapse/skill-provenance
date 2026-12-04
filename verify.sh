@@ -11,8 +11,8 @@ set -euo pipefail
 export LC_ALL=C
 export LANG=C
 
-VALIDATOR_SHA256="8d03a6899490b886312d6170813e91d2fe3f0bb703acb45baa4cbc25edd66142"
-VALIDATOR_SOURCE_URL="https://raw.githubusercontent.com/snapsynapse/skill-provenance/refs/tags/v7.1.0/skill-provenance/validate.sh"
+VALIDATOR_SHA256="d71a95829c68cda1191887ca704ca9cb9b57e9a20adc0ed6508ee530f110c139"
+VALIDATOR_SOURCE_URL="https://raw.githubusercontent.com/snapsynapse/skill-provenance/refs/tags/v7.2.0/skill-provenance/validate.sh"
 TARGET_DIR="."
 TARGET_SET=0
 END_OF_OPTIONS=0
@@ -21,7 +21,8 @@ declare -a VALIDATOR_ARGS=()
 
 usage() {
   printf '%s\n' \
-    "Usage: ./verify.sh [--strict] [--expect-manifest-sha256=HEX] [--] [path/to/skill-bundle]" \
+    "Usage: ./verify.sh [--strict] [--expect-manifest-sha256=HEX]" \
+    "                   [--approved-manifests=FILE] [--] [path/to/skill-bundle]" \
     "" \
     "Downloads the canonical Skill Provenance validator when it is not" \
     "available beside this script, verifies its pinned SHA-256, and then" \
@@ -31,7 +32,11 @@ usage() {
     "  --strict                         Fail on hash: null opt-outs. Use it for" \
     "                                   a bundle someone else published." \
     "  --expect-manifest-sha256=HEX     Fail unless MANIFEST.yaml has this digest," \
-    "                                   obtained outside the bundle."
+    "                                   obtained outside the bundle." \
+    "  --approved-manifests=FILE        Fail unless FILE, a list of approved" \
+    "                                   manifest digests kept outside the" \
+    "                                   bundle, lists this manifest. Always" \
+    "                                   strict."
 }
 
 cleanup() {
@@ -47,9 +52,9 @@ fail() {
 
 sha256_hash() {
   if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1" | awk '{print $1}'
+    shasum -a 256 < "$1" | awk '{print $1}'
   elif command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{print $1}'
+    sha256sum < "$1" | awk '{print $1}'
   else
     fail "neither shasum nor sha256sum found"
   fi
@@ -68,7 +73,7 @@ for arg in "$@"; do
         usage
         exit 0
         ;;
-      --strict|--expect-manifest-sha256=*)
+      --strict|--expect-manifest-sha256=*|--approved-manifests=*)
         VALIDATOR_ARGS+=("$arg")
         continue
         ;;

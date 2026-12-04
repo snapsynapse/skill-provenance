@@ -1,6 +1,6 @@
 # Release provenance
 
-Updated: 2026-09-23
+Updated: 2026-12-04
 
 ## Purpose
 
@@ -18,6 +18,7 @@ separate claims.
 | `build/strict/skill-provenance/` | Derived transport | Canonical source tag plus packaging procedure | Rebuild with `package.sh strict` and validate the derived manifest |
 | `build/clawhub/skill-provenance/` | Derived registry transport | Canonical source tag plus packaging procedure | Rebuild with `package.sh clawhub`; registry state is a separate publication record |
 | `verify.sh` | Tagged repository entry point | Exact Git tag and pinned canonical-validator digest | Inspect the wrapper and validate its pinned digest before execution |
+| `validator-releases.txt` | Published ledger of released validators | Validator SHA-256, first and last release tag, and status | Hash a validator and look the digest up; `release-surface-check.sh` checks every line against the tags |
 | `action.yml` | Tagged repository entry point | Exact Git tag or immutable commit | Inspect the composite action and its delegated validator at that ref |
 | ClawHub listing | Separately published registry copy | Registry version and publication record | Reconcile with the canonical source; do not assume it matches GitHub |
 
@@ -27,7 +28,23 @@ canonical authored bundle.
 
 ## Current release inventory
 
-Release `v7.1.0` has one uploaded asset:
+Release `v7.2.0` has one uploaded asset, `skill-provenance.skill`. Its
+values, from the local build on 2026-12-04:
+
+| Item | Value |
+|---|---|
+| `skill-provenance.skill` | 81,520 bytes, `sha256:70c78750cf853f0d3455d7dffde48a3261ffbf22de7f00685d615099d7ff42c3` |
+| `skill-provenance/MANIFEST.yaml` | `sha256:ca74fa34cb2afe821a4ede4210397a539a8bd899c0e3188482484fed3312159c` |
+| `skill-provenance/validate.sh` | `sha256:d71a95829c68cda1191887ca704ca9cb9b57e9a20adc0ed6508ee530f110c139` |
+| `verify.sh` | `sha256:160700e30134ffdef800235a95e52b2c26281d294111fd88e0d6fed9f62bf620` |
+
+ZIP entries carry timestamps, so the asset uploaded for `v7.2.0` is the
+file committed at that tag, and its digest is compared with this table. The
+7.2.0 wrapper fetches the validator from the `v7.2.0` tag. The `v7.1.0`
+wrapper keeps working and keeps running the 7.1.0 validator, which
+`validator-releases.txt` lists as `unsupported` from 7.2.0.
+
+The previous release, `v7.1.0`, has one uploaded asset:
 
 | Asset | Size | Local build digest |
 |---|---:|---|

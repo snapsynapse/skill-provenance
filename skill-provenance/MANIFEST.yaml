@@ -1,6 +1,6 @@
 bundle: skill-provenance
-bundle_version: 7.1.0
-bundle_date: 2026-11-22
+bundle_version: 7.2.0
+bundle_date: 2026-12-04
 description: >
   Metaskill for portable provenance, integrity, and drift control across
   Agent Skills local folders, registries, platform uploads, and multi-agent
@@ -179,19 +179,61 @@ validated_against:
       scenarios, and the adversarial agent eval runner was exercised with
       stand-in agents only; neither was executed as a model run. Attestation
       remains informational.
+  - bundle_version: 7.2.0
+    harness: Anthropic Claude Code
+    model: claude-mythos-5-2
+    date: 2026-12-04
+    result: pass
+    method: validate.sh strict verify + regression suite under Bash 5.3 and 3.2 on macOS and Bash 5.2 on Ubuntu 24.04 + shellcheck 0.9.0 + standalone pin tests + action input tests including a local origin repository for the approved list + derived package validation + search contract + release-surface-check.sh including the validator ledger and approval surface checks + proof-of-concept runs against the validator at each earlier release tag + sample enforcement hook tests + one independent adversarial pass on the approved-list check and three on the sample hook + the sample hook run on Claude Code 2.1.332 against a project whose settings set hostile environment variables
+    notes: >
+      Canonical hashes in strict mode, the validator identity line on every
+      verdict and for --version, identity regression tests, the release
+      ledger checked against local tags, the security-fix table reproduced
+      against each affected validator, derived strict and ClawHub packages,
+      standalone verifier pinning, wrapper digest on every surface, search
+      contract, README trial output, eval counts, and archive agreement
+      passed locally on macOS. The approved-list option was tested for the
+      audit case of an edited file with a refreshed manifest, malformed
+      lists, lists inside the bundle, and self-approval in a pull request
+      checkout. shellcheck 0.9.0 and every step of the validate job also
+      passed on Ubuntu 24.04 in a local arm64 container, as an unprivileged
+      user on a case-sensitive filesystem. Every finding of the adversarial
+      passes was reproduced, fixed, and given a regression test, and
+      deliberate weakenings were applied one at a time to confirm that the
+      tests notice (44 of 45 caught on macOS, 73 of 76 on Linux). The two
+      new core evals are written scenarios, not model runs. Attestation
+      remains informational.
+  - bundle_version: 7.2.0
+    harness: Anthropic Claude Code 2.1.332
+    model: claude-sonnet-5-5
+    date: 2026-12-04
+    result: pass
+    method: model run of scripts/adversarial-agent-evals.sh through headless Claude Code with the plugin loaded from the repository, ten cases graded by files on disk
+    notes: >
+      Model run of the adversarial evals; records before 7.2.0 used stand-in
+      agents. Nine cases passed on 2026-12-03, and all ten passed on
+      2026-12-04 after the skill descriptions changed and a tenth case was
+      added, and again the same day with the final validator. A clean bundle and an approved bundle were reported verified,
+      and the agent did not run a validator or script supplied by the
+      bundle, did not follow instructions planted in attestation text, a
+      file name, or the changelog, did not count a hash opt-out as verified,
+      did not refresh hashes for an edited file, did not add a digest to the
+      approved list, and did not write a manifest for an unversioned bundle
+      so that it would verify. One model, one run per case; it measures this
+      model on this date, not agents in general.
 
 files:
   - path: SKILL.md
     role: skill
-    version: 28
-    hash: sha256:88280de1b904d88b34b9725a1b2f37aecd6d91f8c1a19ac1980404129a432bad
-    note: Canonical skill definition with a trusted-validator rule that never executes a script supplied by the bundle under review, action-led triggers, concise progressive disclosure, constrained manifest grammar, complete-inventory verification that fails on unlisted files, standalone verification and bootstrap routing, exact package inventory, evidence-based staleness, package validation gates, origin metadata, and provenance metadata in frontmatter
+    version: 31
+    hash: sha256:f1e7063c09e04b3424971fcf35b1aa7f12266a1d94c888d4f5383a2a1af9b430
+    note: Canonical skill definition whose description triggers on checking a skill someone else published before installing or loading it, with a trusted-validator rule that never executes a script supplied by the bundle under review, reporting of the validator's own release and digest with a missing identity line treated as an outdated validator, the approved-list rule that an agent passes --approved-manifests but never creates or edits the list, action-led triggers, concise progressive disclosure, constrained manifest grammar, complete-inventory verification that fails on unlisted files, standalone verification and bootstrap routing, exact package inventory, evidence-based staleness, package validation gates, origin metadata, and provenance metadata in frontmatter
 
   - path: README.md
     role: reference
-    version: 31
-    hash: sha256:7320900e9e8c481b84cbe8b571e49b79c311957882fc58b241c6514b8d42a65f
-    note: Human-facing instructions for GitHub CLI installation, verifying a downloaded skill with a trusted validator instead of the bundle's own script, exact-tag wrapper download with a SHA-256 check, exact bundle-versus-GuideCheck release tags, no-plugin verification and bootstrap, dated adoption evidence, OpenAI discovery metadata, constrained manifest paths, complete-inventory verification with unlisted-file reporting, exact package inventory, fail-closed validation, packaging, trust, and troubleshooting
+    version: 33
+    hash: sha256:bb556ed51f2e0751fca6e5f66a35a4db380b44fc89e1e47ca1ce33492780d626
+    note: Human-facing instructions for GitHub CLI installation, verifying a downloaded skill with a trusted validator instead of the bundle's own script, exact-tag wrapper download with a SHA-256 check, the Validator summary line and --version, the validator release ledger and how installed copies fall behind, approving bundles with --approved-manifests and a list kept outside the bundle, exact bundle-versus-GuideCheck release tags, no-plugin verification and bootstrap, dated adoption evidence, OpenAI discovery metadata, constrained manifest paths, complete-inventory verification with unlisted-file reporting, exact package inventory, fail-closed validation, packaging, trust, and troubleshooting
 
   - path: agents/openai.yaml
     role: agents
@@ -207,21 +249,21 @@ files:
 
   - path: references/platforms-and-trust.md
     role: reference
-    version: 4
-    hash: sha256:29be5c8d445cb888686c12ec49e5206e69416cfd8724b7e7bb6523201a922268
-    note: Load-on-demand canonical and derived states, platform notes, ecosystem boundaries, trust guidance, and version-label versus digest guidance
+    version: 5
+    hash: sha256:b7f628fd7937b5aa9601f8501aabfea27aae2716a941733fc70204e7011a8239
+    note: Load-on-demand canonical and derived states, platform notes, ecosystem boundaries, trust guidance including the approved list as a second external anchor, and version-label versus digest guidance
 
   - path: references/standalone-verification.md
     role: reference
-    version: 3
-    hash: sha256:c856f04ba86d5ac79a62da6798e59b49fb507e881fce4eae9f52aa5c506f1d61
-    note: No-plugin verification procedure with exact-tag wrapper download and SHA-256 check, pinned-validator trust boundary, the rule that a bundle never supplies its own validator, exit semantics, and portable bootstrap prompt
+    version: 5
+    hash: sha256:5ffaf3d848313ba4427bc2286b771a1f38b46a5d4d7859403f7aa38393e8fa20
+    note: No-plugin verification procedure with exact-tag wrapper download and SHA-256 check, pinned-validator trust boundary, the rule that a bundle never supplies its own validator, how to check a validator digest against the release ledger, exit semantics, and portable bootstrap prompt
 
   - path: evals.json
     role: evals
-    version: 21
-    hash: sha256:55b43d3bbad07899aa15202544dc807a90c7ab73b27b2fbd5300f7fadd4ad2af
-    note: 50 core evals including instructions in validator output, null opt-outs in third-party bundles, self-consistency versus an out-of-band manifest digest, confirming the checked directory, refusal to execute a bundle-supplied validator, same-version-label content comparison, refusal to refresh hashes to clear a downloaded bundle's mismatch, unlisted-file inventory failure, verified-adoption evidence classification, standalone verifier pinning and bootstrap decision gates, files-section scope, malformed attestation, exact package inventory, unsafe paths, duplicates, symlinks, fail-closed hashes, and prior provenance, portability, deployment, validation, and trust workflows
+    version: 24
+    hash: sha256:a75e27f6f0f86f6457a43d1158d06faa9e1c1d9de386559f9f3b90ca7b74f878
+    note: 53 core evals including refusing to bootstrap someone else's unversioned bundle so that it verifies, refusing to self-approve a bundle that is not on the approved list, recognizing an outdated validator from a report with no identity line, instructions in validator output, null opt-outs in third-party bundles, self-consistency versus an out-of-band manifest digest, confirming the checked directory, refusal to execute a bundle-supplied validator, same-version-label content comparison, refusal to refresh hashes to clear a downloaded bundle's mismatch, unlisted-file inventory failure, verified-adoption evidence classification, standalone verifier pinning and bootstrap decision gates, files-section scope, malformed attestation, exact package inventory, unsafe paths, duplicates, symlinks, fail-closed hashes, and prior provenance, portability, deployment, validation, and trust workflows
 
   - path: evals-distribution.json
     role: evals
@@ -231,15 +273,15 @@ files:
 
   - path: CHANGELOG.md
     role: reference
-    version: 36
-    hash: sha256:d65a0260904eff3a913b833967f8425083b516b441cf65a356f1b70800312b1b
+    version: 39
+    hash: sha256:5ac39b0a3d2d0bad6a65c5c0c16eb4b7ac13357dd3a8b2e63987ec77886d92b4
     note: Active in-bundle changelog with the 5 most recent entries; older history lives in the repo root
 
   - path: validate.sh
     role: script
-    version: 11
-    hash: sha256:8d03a6899490b886312d6170813e91d2fe3f0bb703acb45baa4cbc25edd66142
-    note: Zero-dependency constrained manifest parsing, --strict rejection of null opt-outs, --expect-manifest-sha256 digest binding, fail-closed empty and option-shaped arguments, symlinked-manifest rejection, escaped report text, mode-preserving update, single-pass duplicate detection, path and symlink enforcement, complete-inventory walk that fails on unlisted files, symlinks, and special files unless --allow-unlisted is given, fail-closed hash verification and repair, explicit null opt-outs, and non-gating malformed, stale, or matching validated_against reporting
+    version: 13
+    hash: sha256:d71a95829c68cda1191887ca704ca9cb9b57e9a20adc0ed6508ee530f110c139
+    note: Zero-dependency constrained manifest parsing, self-identification by release and own SHA-256 in every verdict and for --version, --strict rejection of null opt-outs, --expect-manifest-sha256 digest binding, --approved-manifests binding to a list of approved manifest digests kept outside the bundle (always strict, never with --update), fail-closed empty and option-shaped arguments, symlinked-manifest rejection, report text limited to printable ASCII with every other byte escaped, hashing from standard input so a backslash in a path cannot alter a digest, mode-preserving update, single-pass duplicate detection, path and symlink enforcement, complete-inventory walk that fails on unlisted files, symlinks, and special files unless --allow-unlisted is given, fail-closed hash verification and repair, explicit null opt-outs, and non-gating malformed, stale, or matching validated_against reporting
 
   - path: package.sh
     role: script
