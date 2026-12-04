@@ -45,9 +45,23 @@ description (see the `SKILL_v4.md` → `SKILL.md`/`MANIFEST.yaml` snippet in
 - Assistant guide (pre-install verification): https://skillprovenance.dev/.well-known/assistant-guide.txt
 - Releases: https://github.com/snapsynapse/skill-provenance/releases
 
-## Current status (as of 2026-11-22 release)
+## Current status (as of 2026-12-04 release preparation)
 
-- Stable public bundle release is 7.1.0, the validator hardening release
+- Bundle 7.2.0 (2026-12-04) answers the first High
+  finding of the 2026-12-03 audit: the validator names its own release and
+  SHA-256 in every report and for `--version`, `validator-releases.txt`
+  lists every released validator digest with a status, SECURITY.md lists
+  the security fixes by release, and the README says how to keep each
+  install surface current. It also answers the second High finding: a pass
+  can be bound to a list of approved manifest digests kept outside the
+  bundle (`--approved-manifests`, the action's `approved-manifests` input
+  read from the base branch on pull requests, and the wrapper's
+  pass-through). For the third High finding it ships a sample Claude Code
+  hook, `examples/claude-code/skill-gate.sh`, that enforces the approved
+  list before a skill's instructions load, and records the first model run
+  of the adversarial agent evals. The hook is a sample for Claude Code with
+  a defined scope; its README says how it was tested.
+- The bundle release before it is 7.1.0, the validator hardening release
   from the 2026-11-22 audit: strict mode, an out-of-band manifest digest
   check, rejection of empty or option-shaped paths and of a symlinked
   manifest, escaped manifest text in output, and new action inputs and
@@ -60,10 +74,10 @@ description (see the `SKILL_v4.md` → `SKILL.md`/`MANIFEST.yaml` snippet in
   entries, manifest-listed symlinks, unsupported inventory syntax, and
   unlisted entries.
   Packaging reuses that validator policy at each derived-package boundary.
-- Coverage is 50 core and 21 supplemental evals, 71 total, plus executable
+- Coverage is 53 core and 21 supplemental evals, 74 total, plus executable
   validator, action-input, packaging, and release-surface regression checks.
 - The GitHub Marketplace validation action is publicly listed and the stable
-  action reference is `snapsynapse/skill-provenance@v7.1.0`.
+  action reference in public docs is `snapsynapse/skill-provenance@v7.2.0`.
 - GitHub Agent Skill validation and exact-tag preview pass, and `gh skill
   search skill-provenance` returns this repository. The GitHub release carries
   the validated `.skill` archive.

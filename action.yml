@@ -17,6 +17,14 @@ inputs:
     description: Optional SHA-256 of MANIFEST.yaml obtained outside the bundle, such as a release note or a reviewed base branch. The run fails when the manifest differs.
     required: false
     default: ""
+  approved-manifests:
+    description: Optional path of a list of approved manifest digests, one 64-character lowercase SHA-256 and an optional label per line. The run fails unless the manifest digest is listed, and it is always strict. The list is the approval, so restrict who can change it.
+    required: false
+    default: ""
+  approved-manifests-source:
+    description: Where approved-manifests is read from. base-branch reads the path from the tip of the pull request's base branch in the repository the runner names, never from the checked-out files or the remote called origin, so a pull request cannot approve itself. file reads the checked-out file as it is, for a list checked out from somewhere the pull request cannot change. auto, the default, uses base-branch on pull request events and file on every other event.
+    required: false
+    default: auto
 outputs:
   manifest-sha256:
     description: SHA-256 of the MANIFEST.yaml that was checked.
@@ -31,4 +39,6 @@ runs:
         BUNDLE_PATH: ${{ inputs.bundle-path }}
         STRICT: ${{ inputs.strict }}
         EXPECTED_MANIFEST_SHA256: ${{ inputs.expected-manifest-sha256 }}
+        APPROVED_MANIFESTS: ${{ inputs.approved-manifests }}
+        APPROVED_MANIFESTS_SOURCE: ${{ inputs.approved-manifests-source }}
       run: '"$GITHUB_ACTION_PATH/action-validate.sh"'

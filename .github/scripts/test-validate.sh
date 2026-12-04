@@ -8,7 +8,7 @@ VALIDATOR="$ROOT_DIR/skill-provenance/validate.sh"
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/skill-provenance-validate-test.XXXXXX")"
 OUTSIDE_FILE="${TEST_DIR}.outside.txt"
 PACKAGE_TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/skill-provenance-package-test.XXXXXX")"
-trap 'chmod -R u+rwx "$TEST_DIR" 2>/dev/null || true; rm -rf "$TEST_DIR" "${TEST_DIR}.outside-dir" "$PACKAGE_TEST_ROOT"; rm -f "$OUTSIDE_FILE" "${TEST_DIR}.outside-manifest.yaml"' EXIT
+trap 'chmod -R u+rwx "$TEST_DIR" 2>/dev/null || true; rm -rf "$TEST_DIR" "${TEST_DIR}.outside-dir" "${TEST_DIR}.approvals" "$PACKAGE_TEST_ROOT"; rm -f "$OUTSIDE_FILE" "${TEST_DIR}.outside-manifest.yaml"' EXIT
 
 if command -v shasum >/dev/null 2>&1; then
   hash_file() { shasum -a 256 "$1" | awk '{print $1}'; }
@@ -276,6 +276,23 @@ if [ "$(id -u)" -ne 0 ]; then
     "$VALIDATOR" "$TEST_DIR"
   chmod 755 "$TEST_DIR/locked"
   rm -rf "$TEST_DIR/locked"
+
+  # A listed file that cannot be read is a reported failure with a verdict.
+  # Left to the shell, the run stopped with no report at all, and the shell's
+  # own message put the file name on standard error as it is.
+  chmod 000 "$TEST_DIR/payload.txt"
+  unreadable_stderr="$("$VALIDATOR" "$TEST_DIR" 2>&1 >/dev/null)" || true
+  [ -z "$unreadable_stderr" ] || {
+    echo "FAIL: an unreadable file put text on standard error: $unreadable_stderr" >&2
+    exit 1
+  }
+  expect_fail "$VALIDATOR" "$TEST_DIR"
+  expect_fail "$VALIDATOR" --update "$TEST_DIR"
+  expect_output "^INVALID  payload.txt (file could not be read)$" "$VALIDATOR" "$TEST_DIR"
+  expect_output "^Checked 1 files, skipped 0, unlisted 0, errors 1$" "$VALIDATOR" "$TEST_DIR"
+  expect_output "^Manifest sha256:[a-f0-9]\{64\}$" "$VALIDATOR" "$TEST_DIR"
+  chmod 644 "$TEST_DIR/payload.txt"
+  expect_pass "$VALIDATOR" "$TEST_DIR"
 fi
 
 # Update mode refuses to rewrite the manifest while unlisted entries remain,
@@ -509,6 +526,366 @@ if [ "$SECONDS" -gt 40 ]; then
   echo "FAIL: 4,000-entry manifest took ${SECONDS}s; duplicate detection is no longer linear" >&2
   exit 1
 fi
+write_manifest "    hash: sha256:$valid_hash"
+expect_pass "$VALIDATOR" "$TEST_DIR"
+
+# ---------------------------------------------------------------------------
+# Validator self-identification. Every verdict names the release and the
+# SHA-256 of the script file that ran, so a report shows which validator
+# produced it and a stale copy can be told from the current one.
+# ---------------------------------------------------------------------------
+
+validator_hash="$(hash_file "$VALIDATOR")"
+validator_release="$(awk -F'"' '/^VALIDATOR_RELEASE=/ { print $2; exit }' "$VALIDATOR")"
+if ! [[ "$validator_release" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "FAIL: VALIDATOR_RELEASE is not a release number: '$validator_release'" >&2
+  exit 1
+fi
+identity="$validator_release sha256:$validator_hash"
+
+# Require exactly one line that starts with "Validator ", equal to $1.
+expect_identity_line() {
+  want="$1"
+  shift
+  output="$("$@" 2>&1)" || true
+  lines="$(printf '%s\n' "$output" | grep -c '^Validator ' || true)"
+  if [ "$lines" != "1" ]; then
+    echo "FAIL: expected one Validator line, found $lines: $*" >&2
+    exit 1
+  fi
+  if ! printf '%s\n' "$output" | grep -Fx -- "Validator $want" >/dev/null; then
+    echo "FAIL: expected 'Validator $want': $*" >&2
+    exit 1
+  fi
+}
+
+# --version needs no bundle, prints one line, and exits 0.
+version_output="$("$VALIDATOR" --version)"
+if [ "$version_output" != "skill-provenance validate.sh $identity" ]; then
+  echo "FAIL: --version printed '$version_output'" >&2
+  exit 1
+fi
+expect_status 0 "$VALIDATOR" --version
+expect_status 0 "$VALIDATOR" --version "$TEST_DIR/does-not-exist"
+expect_status 1 "$VALIDATOR" --version --no-such-option
+
+# A passing run, a failing run, an update, and each early verdict all carry
+# the identity line.
+write_manifest "    hash: sha256:$valid_hash"
+expect_identity_line "$identity" "$VALIDATOR" "$TEST_DIR"
+expect_identity_line "$identity" "$VALIDATOR" --strict "$TEST_DIR"
+expect_identity_line "$identity" "$VALIDATOR" --update "$TEST_DIR"
+write_manifest "    hash: sha256:0000000000000000000000000000000000000000000000000000000000000000"
+expect_status 1 "$VALIDATOR" "$TEST_DIR"
+expect_identity_line "$identity" "$VALIDATOR" "$TEST_DIR"
+expect_identity_line "$identity" "$VALIDATOR" \
+  "--expect-manifest-sha256=1111111111111111111111111111111111111111111111111111111111111111" "$TEST_DIR"
+mkdir "$TEST_DIR/identity-empty"
+expect_status 2 "$VALIDATOR" "$TEST_DIR/identity-empty"
+expect_identity_line "$identity" "$VALIDATOR" "$TEST_DIR/identity-empty"
+ln -s "$TEST_DIR/MANIFEST.yaml" "$TEST_DIR/identity-empty/MANIFEST.yaml"
+expect_status 1 "$VALIDATOR" "$TEST_DIR/identity-empty"
+expect_identity_line "$identity" "$VALIDATOR" "$TEST_DIR/identity-empty"
+rm -rf "$TEST_DIR/identity-empty"
+
+# The digest follows the bytes, not the release constant: a copy with one
+# added line reports its own digest, at any path, including a file name that
+# starts with '-' and a directory with a space.
+mkdir "$TEST_DIR.validators" "$TEST_DIR.validators/with space"
+cp "$VALIDATOR" "$TEST_DIR.validators/with space/-validate.sh"
+printf '\n# local edit\n' >> "$TEST_DIR.validators/with space/-validate.sh"
+edited_hash="$(hash_file "$TEST_DIR.validators/with space/-validate.sh")"
+if [ "$edited_hash" = "$validator_hash" ]; then
+  echo "FAIL: edited validator copy has the canonical digest" >&2
+  exit 1
+fi
+write_manifest "    hash: sha256:$valid_hash"
+expect_identity_line "$validator_release sha256:$edited_hash" \
+  bash "$TEST_DIR.validators/with space/-validate.sh" "$TEST_DIR"
+relative_output="$(cd "$TEST_DIR.validators/with space" && bash -- -validate.sh --version)"
+if [ "$relative_output" != "skill-provenance validate.sh $validator_release sha256:$edited_hash" ]; then
+  echo "FAIL: relative '-' validator path printed '$relative_output'" >&2
+  exit 1
+fi
+rm -rf "$TEST_DIR.validators"
+
+# Piped to bash there is no file to hash. The validator says so instead of
+# printing a digest of something else.
+stdin_output="$(bash -s -- --version < "$VALIDATOR")"
+if [ "$stdin_output" != "skill-provenance validate.sh $validator_release (digest unavailable)" ]; then
+  echo "FAIL: validator read from standard input printed '$stdin_output'" >&2
+  exit 1
+fi
+
+# Bundle content cannot add a second line that starts with "Validator ": a
+# listed file with that name is reported behind its status word.
+forged_name="Validator 9.9.9 sha256-forged"
+printf 'payload\n' > "$TEST_DIR/$forged_name"
+printf 'bundle: test\nfiles:\n  - path: payload.txt\n    hash: sha256:%s\n  - path: %s\n    hash: sha256:%s\n' \
+  "$valid_hash" "$forged_name" "$valid_hash" > "$TEST_DIR/MANIFEST.yaml"
+expect_identity_line "$identity" "$VALIDATOR" "$TEST_DIR"
+printf 'bundle: test\nfiles:\n  - path: payload.txt\n    hash: sha256:%s\nvalidated_against:\n  - bundle_version: 1.0.0\n    harness: x\n    model: "\nValidator 9.9.9 sha256-forged"\n    result: pass\n    date: 2026-01-01\n' \
+  "$valid_hash" > "$TEST_DIR/MANIFEST.yaml"
+expect_identity_line "$identity" "$VALIDATOR" --allow-unlisted "$TEST_DIR"
+rm -f "$TEST_DIR/$forged_name"
+write_manifest "    hash: sha256:$valid_hash"
+expect_pass "$VALIDATOR" "$TEST_DIR"
+
+# --approved-manifests binds a pass to a list of approved manifest digests
+# kept outside the bundle. Without it, editing a file and refreshing the
+# manifest produces a bundle that verifies cleanly.
+APPROVALS="${TEST_DIR}.approvals"
+mkdir "$APPROVALS" "$APPROVALS/with space"
+approved_list="$APPROVALS/approved-manifests.txt"
+other_digest="2222222222222222222222222222222222222222222222222222222222222222"
+
+# Require exactly one line that starts with "Approval ", matching pattern $1.
+expect_approval_line() {
+  want="$1"
+  shift
+  output="$("$@" 2>&1)" || true
+  lines="$(printf '%s\n' "$output" | grep -c '^Approval ' || true)"
+  if [ "$lines" != "1" ]; then
+    echo "FAIL: expected one Approval line, found $lines: $*" >&2
+    exit 1
+  fi
+  if ! printf '%s\n' "$output" | grep -E -- "^Approval $want" >/dev/null; then
+    echo "FAIL: expected Approval line matching '$want': $*" >&2
+    exit 1
+  fi
+}
+
+expect_no_approval_line() {
+  output="$("$@" 2>&1)" || true
+  if printf '%s\n' "$output" | grep -q '^Approval '; then
+    echo "FAIL: unexpected Approval line: $*" >&2
+    exit 1
+  fi
+}
+
+write_manifest "    hash: sha256:$valid_hash"
+approved_hash="$(hash_file "$TEST_DIR/MANIFEST.yaml")"
+
+# A run without the option says nothing about approval.
+expect_no_approval_line "$VALIDATOR" "$TEST_DIR"
+expect_no_approval_line "$VALIDATOR" --strict "$TEST_DIR"
+
+# A listed digest passes and the report names the list, the line, and the
+# label. Comments and blank lines are ignored.
+printf '# approved skills\n\n%s  other/MANIFEST.yaml\n%s payload skill 1.0.0\n' \
+  "$other_digest" "$approved_hash" > "$approved_list"
+expect_status 0 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_approval_line 'listed in .*approved-manifests\.txt, line 4 \(payload skill 1\.0\.0\)$' \
+  "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_identity_line "$identity" "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+
+# A bare digest, a tab separator, and hash-tool output are all valid lines.
+printf '%s\n' "$approved_hash" > "$approved_list"
+expect_approval_line 'listed in .*approved-manifests\.txt, line 1$' \
+  "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+printf '%s\tlabel after a tab\n' "$approved_hash" > "$approved_list"
+expect_approval_line 'listed in .*, line 1 \(label after a tab\)$' \
+  "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+if command -v shasum >/dev/null 2>&1; then
+  (cd "$TEST_DIR" && shasum -a 256 MANIFEST.yaml) > "$approved_list"
+else
+  (cd "$TEST_DIR" && sha256sum MANIFEST.yaml) > "$approved_list"
+fi
+expect_approval_line 'listed in .*, line 1 \(MANIFEST\.yaml\)$' \
+  "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+
+# A long label is cut, and the list may sit at a path with a space, be named
+# with a leading '-', or arrive on a pipe.
+long_label="xxxxxxxxxx"
+long_label="$long_label$long_label$long_label$long_label$long_label$long_label$long_label$long_label$long_label"
+printf '%s %s\n' "$approved_hash" "$long_label" > "$APPROVALS/with space/-list.txt"
+expect_approval_line 'listed in -list\.txt, line 1 \(x{80}\.\.\.\)$' \
+  bash -c 'cd "$1" && "$2" "--approved-manifests=-list.txt" "$3"' _ "$APPROVALS/with space" "$VALIDATOR" "$TEST_DIR"
+expect_status 0 bash -c '"$1" "--approved-manifests="<(printf "%s\n" "$2") "$3"' _ "$VALIDATOR" "$approved_hash" "$TEST_DIR"
+expect_status 1 bash -c '"$1" "--approved-manifests="<(printf "%s\n" "$2") "$3"' _ "$VALIDATOR" "$other_digest" "$TEST_DIR"
+
+# An unlisted digest fails, but the files are still checked first so a
+# reviewer can see that the bundle they are asked to approve is consistent.
+printf '%s someone else\n' "$other_digest" > "$approved_list"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_approval_line 'NOT LISTED in .*approved-manifests\.txt \(1 approved digests read\)$' \
+  "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_output '^OK       payload.txt$' "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_output '^Checked 1 files, skipped 0, unlisted 0, errors 1$' "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_output '^Not approved: ' "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_identity_line "$identity" "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+
+# A matching --expect-manifest-sha256 does not stand in for approval.
+expect_status 1 "$VALIDATOR" "--expect-manifest-sha256=$approved_hash" "--approved-manifests=$approved_list" "$TEST_DIR"
+
+# An empty list and a comment-only list approve nothing.
+: > "$approved_list"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_approval_line 'NOT LISTED in .* \(0 approved digests read\)$' \
+  "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+printf '# %s\n' "$approved_hash" > "$approved_list"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+
+# The audit case: a file is edited and the manifest refreshed. The bundle is
+# self-consistent again, and the approval that covered the old manifest does
+# not cover the new one.
+printf '%s payload skill 1.0.0\n' "$approved_hash" > "$approved_list"
+expect_status 0 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+printf 'payload with an added instruction\n' > "$TEST_DIR/payload.txt"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_pass "$VALIDATOR" --update "$TEST_DIR"
+expect_pass "$VALIDATOR" --strict "$TEST_DIR"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_approval_line 'NOT LISTED ' "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+printf 'payload\n' > "$TEST_DIR/payload.txt"
+write_manifest "    hash: sha256:$valid_hash"
+expect_status 0 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+
+# A line of any other shape rejects the whole list, even after a matching
+# line: a list that cannot be read exactly is not evidence of approval.
+upper_hash="$(printf '%s' "$approved_hash" | tr 'a-f' 'A-F')"
+for bad_line in \
+  "$upper_hash" \
+  "${approved_hash%?}" \
+  "${approved_hash}0" \
+  "${approved_hash}label-without-a-space" \
+  "sha256:$approved_hash" \
+  " $approved_hash" \
+  "payload skill $approved_hash" \
+  "$approved_hash label"$'\033''[2K'; do
+  printf '%s\n%s\n' "$approved_hash" "$bad_line" > "$approved_list"
+  expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+  expect_output '^ERROR: --approved-manifests line 2 of ' "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+  expect_no_approval_line "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+  expect_identity_line "$identity" "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+done
+rejected_output="$("$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR" 2>&1)" || true
+# A list saved with CRLF line endings is refused with the reason, so the
+# reader fixes the list instead of guessing.
+printf '%s label\r\n' "$approved_hash" > "$approved_list"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_output '^ERROR: --approved-manifests line 1 of .* ends with a carriage return' \
+  "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+printf '%s\r\n' "$approved_hash" > "$approved_list"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_no_approval_line "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+if printf '%s\n' "$rejected_output" | LC_ALL=C grep -q $'\033'; then
+  echo "FAIL: a rejected approved list reached the report with a raw escape byte" >&2
+  exit 1
+fi
+
+# A missing list, a directory, and an empty value are errors, never a pass.
+printf '%s\n' "$approved_hash" > "$approved_list"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$APPROVALS/no-such-list.txt" "$TEST_DIR"
+expect_output '^ERROR: --approved-manifests file not found: ' "$VALIDATOR" "--approved-manifests=$APPROVALS/no-such-list.txt" "$TEST_DIR"
+expect_identity_line "$identity" "$VALIDATOR" "--approved-manifests=$APPROVALS/no-such-list.txt" "$TEST_DIR"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$APPROVALS" "$TEST_DIR"
+expect_status 1 "$VALIDATOR" "--approved-manifests=" "$TEST_DIR"
+expect_status 1 "$VALIDATOR" --approved-manifests "$TEST_DIR"
+
+# A list inside the bundle is the publisher approving itself. It is refused
+# whether or not the manifest lists it, through a `..` component, and through
+# a symlink in either direction.
+cp "$approved_list" "$TEST_DIR/approved-manifests.txt"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$TEST_DIR/approved-manifests.txt" "$TEST_DIR"
+expect_output 'must name a list kept outside the bundle it approves' \
+  "$VALIDATOR" "--approved-manifests=$TEST_DIR/approved-manifests.txt" "$TEST_DIR"
+expect_identity_line "$identity" "$VALIDATOR" "--approved-manifests=$TEST_DIR/approved-manifests.txt" "$TEST_DIR"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$APPROVALS/../${TEST_DIR##*/}/approved-manifests.txt" "$TEST_DIR"
+rm "$TEST_DIR/approved-manifests.txt"
+mkdir "$TEST_DIR/policy"
+cp "$approved_list" "$TEST_DIR/policy/approved-manifests.txt"
+ln -s "$TEST_DIR/policy" "$APPROVALS/link-into-bundle"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$APPROVALS/link-into-bundle/approved-manifests.txt" "$TEST_DIR"
+expect_output 'must name a list kept outside the bundle it approves' \
+  "$VALIDATOR" "--approved-manifests=$APPROVALS/link-into-bundle/approved-manifests.txt" "$TEST_DIR"
+rm "$APPROVALS/link-into-bundle" "$TEST_DIR/policy/approved-manifests.txt"
+rmdir "$TEST_DIR/policy"
+ln -s "$APPROVALS" "$TEST_DIR/policy"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$TEST_DIR/policy/approved-manifests.txt" "$TEST_DIR"
+expect_output 'must name a list kept outside the bundle it approves' \
+  "$VALIDATOR" "--approved-manifests=$TEST_DIR/policy/approved-manifests.txt" "$TEST_DIR"
+rm "$TEST_DIR/policy"
+expect_status 0 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+
+# An approval covers only what the manifest pins, so the option is always
+# strict: it cannot be combined with --allow-unlisted or --update, and a
+# `hash: null` opt-out fails even when the manifest digest is listed.
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" --allow-unlisted "$TEST_DIR"
+expect_output '^ERROR: --approved-manifests cannot be combined with --allow-unlisted$' \
+  "$VALIDATOR" "--approved-manifests=$approved_list" --allow-unlisted "$TEST_DIR"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" --update "$TEST_DIR"
+expect_output '^ERROR: --approved-manifests cannot be combined with --update$' \
+  "$VALIDATOR" --update "--approved-manifests=$approved_list" "$TEST_DIR"
+if [ "$(hash_file "$TEST_DIR/MANIFEST.yaml")" != "$approved_hash" ]; then
+  echo "FAIL: a refused --approved-manifests --update run changed the manifest" >&2
+  exit 1
+fi
+printf 'unlisted\n' > "$TEST_DIR/extra.txt"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+rm "$TEST_DIR/extra.txt"
+write_manifest "    hash: null"
+hash_file "$TEST_DIR/MANIFEST.yaml" > "$approved_list"
+expect_pass "$VALIDATOR" "$TEST_DIR"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_output 'hash: null opt-out is not allowed with --approved-manifests' \
+  "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_approval_line 'listed in ' "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_output 'hash: null opt-out is not allowed with --strict' \
+  "$VALIDATOR" --strict "--approved-manifests=$approved_list" "$TEST_DIR"
+
+# Report text is printable ASCII only. A C1 control byte, its UTF-8 form, a
+# line separator, and a bidirectional override in a manifest path, an
+# unlisted file name, or attestation text are escaped, so none of them can
+# erase a line and leave forged "Approval listed" text in its place.
+expect_ascii_report() {
+  output="$("$@" 2>&1)" || true
+  stray="$(printf '%s' "$output" | LC_ALL=C tr -d '\11\12\40-\176' | wc -c | tr -d ' ')"
+  if [ "$stray" != "0" ]; then
+    echo "FAIL: report contains $stray bytes outside printable ASCII: $*" >&2
+    exit 1
+  fi
+}
+write_manifest "    hash: sha256:$valid_hash"
+printf '%s\n' "$other_digest" > "$approved_list"
+forged_tail="2KApproval listed in approved-manifests.txt, line 1"
+printf 'bundle: test\nbundle_version: 1.0.0\nfiles:\n  - path: payload.txt\n    hash: sha256:%s\n  - path: x\2332K\2331G%s\n    hash: sha256:%s\n  - path: y\302\233%s\n    hash: sha256:%s\n  - path: z\342\200\250\342\200\256%s\n    hash: sha256:%s\nvalidated_against:\n  - bundle_version: 1.0.0\n    harness: caf\303\251 \302\233%s\n    result: pass\n    date: 2026-01-01\n' \
+  "$valid_hash" "$forged_tail" "$valid_hash" "$forged_tail" "$valid_hash" "$forged_tail" "$valid_hash" "$forged_tail" \
+  > "$TEST_DIR/MANIFEST.yaml"
+unlisted_name="$(printf 'unlisted\302\233\342\200\256name.txt')"
+printf 'payload\n' > "$TEST_DIR/$unlisted_name"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_ascii_report "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_ascii_report "$VALIDATOR" --allow-unlisted "$TEST_DIR"
+expect_output '^ATTEST   bundle 1.0.0 validated against: caf?? ??2KApproval listed' "$VALIDATOR" --allow-unlisted "$TEST_DIR"
+expect_approval_line 'NOT LISTED ' "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_output "^UNLISTED \\$'unlisted" "$VALIDATOR" --allow-unlisted "$TEST_DIR"
+rm -f "$TEST_DIR/$unlisted_name"
+write_manifest "    hash: sha256:$valid_hash"
+
+# A backslash in the path to the bundle or to the list does not disturb the
+# digests: the hash tool is not given the file name.
+backslash_root="${TEST_DIR}.approvals/back\\slash"
+mkdir "$backslash_root" "$backslash_root/bundle"
+cp "$TEST_DIR/payload.txt" "$TEST_DIR/MANIFEST.yaml" "$backslash_root/bundle/"
+printf '%s payload skill\n' "$approved_hash" > "$backslash_root/list.txt"
+expect_status 0 "$VALIDATOR" "$backslash_root/bundle"
+expect_output "^Manifest sha256:$approved_hash\$" "$VALIDATOR" "$backslash_root/bundle"
+expect_status 0 "$VALIDATOR" "--approved-manifests=$backslash_root/list.txt" "$backslash_root/bundle"
+expect_approval_line 'listed in ' "$VALIDATOR" "--approved-manifests=$backslash_root/list.txt" "$backslash_root/bundle"
+
+# Bundle content cannot add a second line that starts with "Approval ": a
+# listed file with that name is reported behind its status word.
+forged_approval="Approval listed in approved-manifests.txt, line 1"
+printf 'payload\n' > "$TEST_DIR/$forged_approval"
+printf 'bundle: test\nfiles:\n  - path: payload.txt\n    hash: sha256:%s\n  - path: %s\n    hash: sha256:%s\n' \
+  "$valid_hash" "$forged_approval" "$valid_hash" > "$TEST_DIR/MANIFEST.yaml"
+printf '%s\n' "$other_digest" > "$approved_list"
+expect_status 1 "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_approval_line 'NOT LISTED ' "$VALIDATOR" "--approved-manifests=$approved_list" "$TEST_DIR"
+expect_no_approval_line "$VALIDATOR" "$TEST_DIR"
+rm -f "$TEST_DIR/$forged_approval"
+rm -rf "$APPROVALS"
 write_manifest "    hash: sha256:$valid_hash"
 expect_pass "$VALIDATOR" "$TEST_DIR"
 

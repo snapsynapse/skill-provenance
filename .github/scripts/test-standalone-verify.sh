@@ -131,4 +131,23 @@ expect_status 1 "$repo_root/verify.sh" \
   "--expect-manifest-sha256=0000000000000000000000000000000000000000000000000000000000000000" \
   "$test_root/null bundle"
 
+# --approved-manifests passes through. The list sits outside the bundle and
+# the check is strict whether or not --strict is given.
+approved_list="$test_root/approved-manifests.txt"
+if command -v shasum >/dev/null 2>&1; then
+  shasum -a 256 "$repo_root/skill-provenance/MANIFEST.yaml" > "$approved_list"
+  shasum -a 256 "$test_root/null bundle/MANIFEST.yaml" >> "$approved_list"
+else
+  sha256sum "$repo_root/skill-provenance/MANIFEST.yaml" > "$approved_list"
+  sha256sum "$test_root/null bundle/MANIFEST.yaml" >> "$approved_list"
+fi
+expect_status 0 "$repo_root/verify.sh" "--approved-manifests=$approved_list" "$repo_root/skill-provenance"
+expect_status 1 "$repo_root/verify.sh" "--approved-manifests=$approved_list" "$test_root/null bundle"
+expect_status 1 "$repo_root/verify.sh" "--approved-manifests=$approved_list" "$test_root/hash mismatch bundle"
+expect_status 1 "$repo_root/verify.sh" "--approved-manifests=$test_root/no-such-list.txt" "$repo_root/skill-provenance"
+expect_status 1 "$repo_root/verify.sh" "--approved-manifests=" "$repo_root/skill-provenance"
+expect_status 1 "$repo_root/verify.sh" --approved-manifests "$repo_root/skill-provenance"
+printf '%s\n' "0000000000000000000000000000000000000000000000000000000000000000" > "$approved_list"
+expect_status 1 "$repo_root/verify.sh" "--approved-manifests=$approved_list" "$repo_root/skill-provenance"
+
 echo "Standalone verifier enforces local and downloaded pins, preserves exit codes, and cleans temporary validators"

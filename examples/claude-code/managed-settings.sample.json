@@ -1,0 +1,48 @@
+{
+  "allowManagedHooksOnly": true,
+  "permissions": {
+    "deny": [
+      "Edit(//etc/skill-provenance/**)",
+      "Edit(//opt/skill-provenance/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/bash",
+            "args": [
+              "-p",
+              "/opt/skill-provenance/examples/claude-code/skill-gate.sh",
+              "--validator=/opt/skill-provenance/skill-provenance/validate.sh",
+              "--approved-manifests=/etc/skill-provenance/approved-manifests.txt"
+            ],
+            "timeout": 60,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/bash",
+            "args": [
+              "-p",
+              "/opt/skill-provenance/examples/claude-code/skill-gate.sh",
+              "--validator=/opt/skill-provenance/skill-provenance/validate.sh",
+              "--approved-manifests=/etc/skill-provenance/approved-manifests.txt"
+            ],
+            "timeout": 60,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

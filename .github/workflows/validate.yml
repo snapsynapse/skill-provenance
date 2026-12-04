@@ -51,6 +51,9 @@ jobs:
       - name: Test standalone verifier pinning
         run: ./.github/scripts/test-standalone-verify.sh
 
+      - name: Test sample enforcement hook
+        run: ./.github/scripts/test-skill-gate.sh
+
   # macOS ships Bash 3.2 and BSD userland. Run the same regression suites
   # there so the scripts stay portable to the shell most local users have.
   validate-macos:
@@ -77,6 +80,9 @@ jobs:
       - name: Verify release surfaces
         run: /bin/bash .github/scripts/release-surface-check.sh
 
+      - name: Test sample enforcement hook
+        run: /bin/bash .github/scripts/test-skill-gate.sh
+
   shellcheck:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -92,4 +98,5 @@ jobs:
             skill-provenance/validate.sh \
             skill-provenance/package.sh \
             .github/scripts/*.sh \
-            scripts/adversarial-agent-evals.sh
+            scripts/adversarial-agent-evals.sh \
+            examples/claude-code/skill-gate.sh

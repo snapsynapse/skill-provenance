@@ -1,13 +1,13 @@
 ---
 skill_bundle: skill-provenance
 file_role: reference
-version: 29
-version_date: 2026-09-23
-previous_version: 28
+version: 33
+version_date: 2026-12-04
+previous_version: 32
 change_summary: >
-  Documented complete-inventory verification: unlisted bundle entries fail
-  unless --allow-unlisted is given, update mode never adds them, and exit
-  code 1 now covers unlisted files.
+  Documented --approved-manifests and the approved list: what it binds a
+  pass to, what the option enforces, and what stays with the owner of the
+  list.
 ---
 
 # Skill Provenance - README
@@ -130,8 +130,8 @@ Stop if the second command does not print `OK`. Use `sha256sum -c` where
 Literal
 ```shell
 SP_VERIFY="$(mktemp "${TMPDIR:-/tmp}/skill-provenance-verify.XXXXXX")"
-curl -fsSLo "$SP_VERIFY" https://raw.githubusercontent.com/snapsynapse/skill-provenance/refs/tags/v7.1.0/verify.sh
-echo "4dcbbec84328f8d348bca9056840d80d365ebd01decfbd3ffe944cef82080ef1  $SP_VERIFY" | shasum -a 256 -c
+curl -fsSLo "$SP_VERIFY" https://raw.githubusercontent.com/snapsynapse/skill-provenance/refs/tags/v7.2.0/verify.sh
+echo "160700e30134ffdef800235a95e52b2c26281d294111fd88e0d6fed9f62bf620  $SP_VERIFY" | shasum -a 256 -c
 sed -n '1,220p' "$SP_VERIFY"
 ```
 
@@ -613,7 +613,7 @@ correct hashes already in place.
 
 ### Checking a bundle you did not write
 
-Three options exist for bundles that come from someone else. Run them with
+Four options exist for bundles that come from someone else. Run them with
 a validator you already trust, never the copy inside that bundle.
 
 - `--strict` fails on every `hash: null` opt-out and cannot be combined with
@@ -624,21 +624,119 @@ a validator you already trust, never the copy inside that bundle.
   SHA-256. Use a digest you obtained outside the bundle, such as a release
   note or a reviewed base branch. It is the only option that ties the run to
   something the bundle's publisher cannot rewrite inside the bundle.
+- `--approved-manifests=FILE` fails unless FILE lists the SHA-256 of
+  `MANIFEST.yaml`. FILE is a list of approved manifest digests kept outside
+  the bundle. It does for many bundles and many versions what
+  `--expect-manifest-sha256` does for one. See
+  [Approving bundles](#approving-bundles).
 - `--` ends the options. Put it before a path held in a variable, so an
   empty or option-shaped value is an error instead of a different run.
 
-Every run ends by naming what it checked:
+Every run ends by naming what it checked and what checked it:
 
 ```
 Bundle   /home/me/skills/some-skill
 Manifest sha256:5f2c...
+Validator 7.2.0 sha256:9a41...
 Checked 7 files, skipped 0, unlisted 0, errors 0
 All hashes verified.
 ```
 
 Read the `Bundle` line. An empty path argument, an unknown option, and a
 symlinked `MANIFEST.yaml` are errors. Control characters in manifest paths
-are rejected and are never printed raw.
+are rejected and are never printed raw. Report text is printable ASCII: any
+other byte in a path, label, or attestation is shown escaped, so a non-ASCII
+file name appears in escaped form.
+
+### Approving bundles
+
+A passing run shows that the files agree with the manifest beside them.
+Whoever can change the files can change the manifest too, so a pass does not
+show that anyone approved the bundle. An approved list adds that.
+
+The list is a text file kept outside every bundle it covers. Each line is
+the SHA-256 of an approved `MANIFEST.yaml`, then an optional label after a
+space or tab. Blank lines and lines starting with `#` are ignored. A line of
+any other shape rejects the whole list, so a list that cannot be read
+exactly never counts as approval. The output of `shasum -a 256` is a valid
+line:
+
+Customize
+
+Replace: PATH_TO_BUNDLE -> the directory that holds the skill's `MANIFEST.yaml`
+```shell
+shasum -a 256 PATH_TO_BUNDLE/MANIFEST.yaml >> approved-manifests.txt
+```
+
+Customize
+
+Replace: PATH_TO_BUNDLE -> the directory that holds the skill's `MANIFEST.yaml`
+```shell
+./validate.sh --approved-manifests=approved-manifests.txt -- PATH_TO_BUNDLE
+```
+
+The report gains one line, and the run fails when the digest is not listed:
+
+```
+Bundle   /home/me/skills/some-skill
+Manifest sha256:5f2c...
+Approval listed in approved-manifests.txt, line 4 (some-skill 1.2.0)
+Validator 7.2.0 sha256:9a41...
+Checked 7 files, skipped 0, unlisted 0, errors 0
+All hashes verified.
+```
+
+What the option enforces:
+
+- It is always strict. An approval covers only what the manifest pins, so a
+  `hash: null` opt-out fails and `--allow-unlisted` is refused.
+- It refuses `--update`. Update mode rewrites the manifest, which no earlier
+  approval can cover.
+- It refuses a list inside the bundle under review. A publisher cannot
+  approve itself.
+- An unlisted digest does not stop the run early. Every file is still
+  checked, so a reviewer can see that the bundle they are asked to approve
+  is consistent, and the run then exits 1 with `Approval NOT LISTED`.
+
+Read the verdict from the exit status and from the one line that starts
+with `Approval `.
+
+What stays with the owner of the list:
+
+- Who may edit it. The list is the approval, so keep it where only
+  approvers can change it: a protected branch with a code owner, or a
+  separate policy repository. The GitHub action reads it from the base
+  branch on pull requests for this reason.
+- Removing old approvals. A digest stays approved until its line is removed,
+  so remove the line when a version is replaced.
+- Reviewing the skill. The list records which bundles were approved. It is
+  not a package-manager lockfile and not a review of what a skill does.
+
+An agent must never create or edit the list, add a digest to it, or accept
+a list that a bundle supplies or points to. Approval belongs to the owner of
+the list.
+
+### Which validator ran
+
+The `Validator` line gives the release these validator bytes shipped in and
+the SHA-256 of the script file that ran. `./validate.sh --version` prints the
+same two values without checking a bundle. Keep the line with any result you
+record, so a later reader knows which validator produced it.
+
+The line is the validator's own report. To authenticate a validator, hash
+the file yourself and compare the digest with the release
+ledger at `https://skillprovenance.dev/validator-releases.txt`. The ledger
+lists every released validator digest as `current`, `superseded`, or
+`unsupported`; `unsupported` means a later release fixed a security problem
+that copy still has.
+
+A report with no `Validator` line, or a validator that rejects `--version`,
+is older than 7.2.0. Installed copies do not update themselves on every
+platform. A Claude Code plugin from a third-party marketplace stays at the
+version first installed unless auto-update is turned on for that marketplace
+or the plugin is updated by hand. An uploaded `.skill` archive stays as
+uploaded until it is replaced. Check the validator release before relying on
+a result for a bundle someone else published.
 
 ### Details
 

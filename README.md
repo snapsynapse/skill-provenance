@@ -1,6 +1,6 @@
 [![Validate bundle](https://github.com/snapsynapse/skill-provenance/actions/workflows/validate.yml/badge.svg)](https://github.com/snapsynapse/skill-provenance/actions/workflows/validate.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/snapsynapse/skill-provenance/blob/main/LICENSE)
-[![Stable bundle](https://img.shields.io/github/v/tag/snapsynapse/skill-provenance?filter=v%2A&label=bundle)](https://github.com/snapsynapse/skill-provenance/releases/tag/v7.1.0)
+[![Stable bundle](https://img.shields.io/github/v/tag/snapsynapse/skill-provenance?filter=v%2A&label=bundle)](https://github.com/snapsynapse/skill-provenance/releases/tag/v7.2.0)
 [![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-Skill%20Provenance%20Validate-blue)](https://github.com/marketplace/actions/skill-provenance-validate)
 
 # Skill Provenance
@@ -21,14 +21,14 @@ the validator. The clone is the only network step: because `verify.sh` sits
 beside the canonical `skill-provenance/validate.sh` in the checkout, it checks
 that validator against its pinned SHA-256 and runs it locally.
 
-Get the exact v7.1.0 release, copy its bundle to a temporary directory, and
+Get the exact v7.2.0 release, copy its bundle to a temporary directory, and
 check the copy:
 
 Literal
 ```bash
 git clone --quiet https://github.com/snapsynapse/skill-provenance.git
 cd skill-provenance
-git -c advice.detachedHead=false checkout --quiet v7.1.0
+git -c advice.detachedHead=false checkout --quiet v7.2.0
 SP_TRIAL="$(mktemp -d "${TMPDIR:-/tmp}/skill-provenance-trial.XXXXXX")"
 cp -R skill-provenance "$SP_TRIAL/bundle"
 bash ./verify.sh "$SP_TRIAL/bundle"; echo "exit $?"
@@ -37,10 +37,14 @@ bash ./verify.sh "$SP_TRIAL/bundle"; echo "exit $?"
 Every file matches. The output ends with:
 
 ```text
+Validator 7.2.0 sha256:d71a95829c68cda1191887ca704ca9cb9b57e9a20adc0ed6508ee530f110c139
 Checked 11 files, skipped 0, unlisted 0, errors 0
 All hashes verified.
 exit 0
 ```
+
+The `Validator` line names the release and SHA-256 of the validator that ran.
+Through `verify.sh` it always equals the wrapper's pin.
 
 Now change the copy's instructions and leave its manifest and version label
 alone:
@@ -55,15 +59,15 @@ The output starts and ends with:
 
 ```text
 MISMATCH SKILL.md
-  expected: 88280de1b904d88b34b9725a1b2f37aecd6d91f8c1a19ac1980404129a432bad
-  actual:   639466b391f8cb8b1e6e1efa5e3c6e1fe367112237ff3c00291d5362f3f1d7f6
+  expected: f1e7063c09e04b3424971fcf35b1aa7f12266a1d94c888d4f5383a2a1af9b430
+  actual:   41abb9bd0017e271c83b5475dffd0c18e40bdacf8bb15beb23fa5e4123ae90d3
 OK       README.md
 ...
 Checked 11 files, skipped 0, unlisted 0, errors 1
 exit 1
 ```
 
-The copy still says `bundle_version: 7.1.0`, and its `MANIFEST.yaml` is
+The copy still says `bundle_version: 7.2.0`, and its `MANIFEST.yaml` is
 byte-identical to the released one. The validator still names `SKILL.md` as
 the file that no longer matches. Exit 1 is the detection result the trial is
 meant to show. A fresh copy from the same checkout returns to exit 0.
@@ -71,7 +75,9 @@ meant to show. A fresh copy from the same checkout returns to exit 0.
 This compares files with the supplied manifest. It does not establish who
 published the bundle, that the skill is safe, or that the manifest itself
 deserves trust. A publisher who changes both a file and the manifest can make
-them match again. See [Trust and integrity](#trust-and-integrity).
+them match again. See [Trust and integrity](#trust-and-integrity), and
+[Require approval, not only consistency](#require-approval-not-only-consistency)
+for a check that a refreshed manifest does not pass.
 
 Remove the trial directory when finished:
 
@@ -205,12 +211,12 @@ the bundle before install, but does not install anything for you.
 
 **GitHub CLI (Codex and other supported agents):**
 
-Preview the current stable v7.1.0 release before installing it.
+Preview the current stable v7.2.0 release before installing it.
 
 Literal
 ```shell
-gh skill preview snapsynapse/skill-provenance skill-provenance@v7.1.0
-gh skill install snapsynapse/skill-provenance skill-provenance@v7.1.0 --agent codex --scope user
+gh skill preview snapsynapse/skill-provenance skill-provenance@v7.2.0
+gh skill install snapsynapse/skill-provenance skill-provenance@v7.2.0 --agent codex --scope user
 ```
 
 This repository publishes two release tag families. Bundle releases use
@@ -232,8 +238,8 @@ canonical validator against a pinned SHA-256 before running it.
 Literal
 ```shell
 SP_VERIFY="$(mktemp "${TMPDIR:-/tmp}/skill-provenance-verify.XXXXXX")"
-curl -fsSLo "$SP_VERIFY" https://raw.githubusercontent.com/snapsynapse/skill-provenance/refs/tags/v7.1.0/verify.sh
-echo "4dcbbec84328f8d348bca9056840d80d365ebd01decfbd3ffe944cef82080ef1  $SP_VERIFY" | shasum -a 256 -c
+curl -fsSLo "$SP_VERIFY" https://raw.githubusercontent.com/snapsynapse/skill-provenance/refs/tags/v7.2.0/verify.sh
+echo "160700e30134ffdef800235a95e52b2c26281d294111fd88e0d6fed9f62bf620  $SP_VERIFY" | shasum -a 256 -c
 sed -n '1,220p' "$SP_VERIFY"
 ```
 
@@ -265,8 +271,12 @@ After install, five commands are available:
 - `/skill-provenance:handoff` — generate a handoff note for the next session
 - `/skill-provenance:bootstrap` — add version tracking to an unversioned bundle
 
+A plugin from a third-party marketplace does not update itself unless
+auto-update is turned on for that marketplace. See
+[Keep an installed copy current](#keep-an-installed-copy-current).
+
 **Claude (Settings UI):**
-Download `skill-provenance.skill` from the [stable v7.1.0 bundle release](https://github.com/snapsynapse/skill-provenance/releases/tag/v7.1.0) and install:
+Download `skill-provenance.skill` from the [stable v7.2.0 bundle release](https://github.com/snapsynapse/skill-provenance/releases/tag/v7.2.0) and install:
 `claude.ai` -> Profile icon -> `Settings` -> `Skills` -> `Add Skill` -> select the file.
 
 If your loader only accepts `.zip` or `.md` uploads, rename
@@ -292,7 +302,7 @@ directory bundle can be placed there when you want a neutral install path.
 steps:
   - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
   - id: provenance
-    uses: snapsynapse/skill-provenance@v7.1.0
+    uses: snapsynapse/skill-provenance@v7.2.0
     with:
       bundle-path: skill-provenance
       strict: true
@@ -306,8 +316,177 @@ manifest in the same commit, which a pull request can change together. Pin
 third-party actions to a commit, as the checkout line shows; a release tag
 of this action is immutable, and a commit SHA is stricter still.
 
+`approved-manifests` closes that gap. The run fails unless the manifest
+digest is in a list of approved digests, and on a pull request the list is
+read from the base branch, never from the pull request. See
+[Require approval, not only consistency](#require-approval-not-only-consistency).
+
 Then tell the agent:
 > "Use the skill-provenance skill to bootstrap this bundle."
+
+### Keep an installed copy current
+
+An installed copy keeps the validator it was installed with until you
+update it. This project makes no network calls, so checking for a newer
+release and updating are steps you take.
+
+From 7.2.0 every validator report ends with a `Validator` line, and
+`validate.sh --version` prints the same release and SHA-256. A report without
+that line, or a validator that rejects `--version`, is older than 7.2.0. The
+release ledger at
+[`validator-releases.txt`](https://skillprovenance.dev/validator-releases.txt)
+lists every released validator digest as `current`, `superseded`, or
+`unsupported`. [SECURITY.md](SECURITY.md#security-fixes-by-release) says what
+each release fixed.
+
+**Claude Code plugin.** Third-party marketplaces have auto-update off by
+default. Turn it on with `/plugin`, the Marketplaces tab, and
+`snapsynapse-skill-provenance`, or update by hand from a shell and then
+restart Claude Code or run `/reload-plugins`:
+
+Literal
+```shell
+claude plugin marketplace update snapsynapse-skill-provenance
+```
+
+Literal
+```shell
+claude plugin update skill-provenance@snapsynapse-skill-provenance
+```
+
+**Other surfaces.** Replace an uploaded `.skill` archive with the one from
+the newest bundle release. Rerun `gh skill install` with the new tag.
+Download the standalone wrapper again from the new tag: a wrapper you already
+have stays pinned to its release's validator. Move a workflow's
+`snapsynapse/skill-provenance@` reference to the new tag or commit.
+
+### Require approval, not only consistency
+
+A passing check shows that a bundle's files agree with the manifest beside
+them. Anyone who can change the files can change the manifest in the same
+commit, and the check still passes. To make a pass mean "someone approved
+this exact bundle", keep a list of approved manifest digests outside the
+bundle and bind the check to it.
+
+The list is a text file. Each line is the SHA-256 of an approved
+`MANIFEST.yaml`, then an optional label. Blank lines and lines that start
+with `#` are ignored, and a line of any other shape rejects the whole list.
+The output of `shasum -a 256` is already a valid line:
+
+Customize
+
+Replace: PATH_TO_BUNDLE -> the directory that holds the skill's `MANIFEST.yaml`
+```shell
+shasum -a 256 PATH_TO_BUNDLE/MANIFEST.yaml >> approved-manifests.txt
+```
+
+From a shell, pass the list to a validator you trust. The option is always
+strict, refuses `--update`, and refuses a list that sits inside the bundle:
+
+Customize
+
+Replace: PATH_TO_BUNDLE -> the directory that holds the skill's `MANIFEST.yaml`
+```shell
+./skill-provenance/validate.sh --approved-manifests=approved-manifests.txt -- PATH_TO_BUNDLE
+```
+
+In a workflow, give the action the path of the list in your repository:
+
+Customize
+
+Replace: skills/my-skill -> the bundle directory in your repository
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  approved-skill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: snapsynapse/skill-provenance@v7.2.0
+        with:
+          bundle-path: skills/my-skill
+          approved-manifests: approved-manifests.txt
+```
+
+On a pull request the action looks up the tip of the base branch and reads
+the list from that commit, so a pull request that edits a skill, refreshes
+its manifest, and adds the new digest to its own copy of the list still
+fails. The branch is read from the repository the runner names in
+`GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`, not from the remote called
+`origin`, which a checkout can point at the pull request's fork. On other
+events the action reads the checked-out file. Use one job per bundle, or a
+matrix, when a repository holds several skills.
+
+How a change gets approved:
+
+1. The author opens a pull request. The check fails with `Approval NOT
+   LISTED` and prints the new manifest digest. Every file is still verified,
+   so the reviewer can see that the bundle is consistent.
+2. Someone allowed to change the list reviews the pull request and adds that
+   digest to the list on the base branch.
+3. The author re-runs the check. It reads the base branch again and passes.
+4. After the merge, remove the digest of the version that was replaced, so
+   that only the current version is approved.
+
+The list is the approval, so the control that matters is who can change it.
+Give it an owner in `CODEOWNERS`, with the workflow directory, and require
+code owner review on the branch:
+
+Customize
+
+Replace: @your-org/skill-approvers -> the team or user that approves skills
+```text
+/approved-manifests.txt @your-org/skill-approvers
+/.github/ @your-org/skill-approvers
+```
+
+Set it up so that the approval holds:
+
+- Make the check required, and put the workflow that runs it under the same
+  control as the list: protect `.github/` as above, or run the check from an
+  organization ruleset's required workflow.
+- Keep a list on every branch you protect. A pull request is judged by the
+  list on its base branch.
+- Run the check on `pull_request` and on `push` to protected branches, as
+  the example does.
+- In a job that runs only on pull requests, set
+  `approved-manifests-source: base-branch`. An empty list path is then an
+  error. With `auto`, the approval check runs when `approved-manifests` is
+  set.
+- The base branch is fetched with the checkout's credentials. On a private
+  repository checked out with `persist-credentials: false`, the fetch fails
+  and so does the run.
+- Read the verdict from the exit status and from the one line that starts
+  with `Approval `.
+- To keep the list in a separate policy repository, check that repository
+  out in an earlier step and set `approved-manifests-source: file`. Use
+  `file` only for a list the pull request cannot change.
+- The list is an allowlist of manifest digests. It records which bundles
+  were approved. It is not a package-manager lockfile and not a review of
+  what a skill does.
+
+### Enforce the check before a skill loads
+
+Everything above is a check someone has to run. An agent that is told to
+verify a skill can skip it, and a harness loads a skill's instructions
+before the agent has read any advice about verifying them.
+
+[`examples/claude-code/`](examples/claude-code/) is a sample that closes
+that gap for Claude Code. A hook runs before a skill's instructions load,
+both when the model asks for the skill and when a person types `/name`, and
+blocks the load unless the skill verifies against your approved list. It
+ships with settings samples for one user and for managed, organization-wide
+settings, and with its own regression tests.
+
+It is a sample with a defined scope. To enforce the check, install it
+through managed settings. [The sample's README](examples/claude-code/README.md)
+gives the setup, what the hook checks, what was observed about Claude Code
+and on which version, and how the sample was tested.
 
 
 ## What it does
@@ -480,7 +659,7 @@ skill-provenance/                <- Canonical source bundle (metadata mode)
   README.md                      <- User guide: workflows, worked example, troubleshooting
   MANIFEST.yaml                  <- File inventory with roles, versions, hashes
   CHANGELOG.md                   <- Recent in-bundle history (last 5 entries)
-  evals.json                     <- 50 core evaluation scenarios
+  evals.json                     <- 53 core evaluation scenarios
   evals-distribution.json        <- 21 supplemental packaging/deployment/integrity evals
   validate.sh                    <- Local hash verification script
   package.sh                     <- Zero-dependency helper for derived copies
@@ -494,7 +673,7 @@ The directory is the canonical cross-platform source bundle. The `.skill` file i
 
 ## Evals
 
-71 evaluation scenarios across two files: 50 core workflow evals in
+74 evaluation scenarios across two files: 53 core workflow evals in
 [evals.json](skill-provenance/evals.json) and 21 supplemental
 distribution/package/integrity evals in
 [evals-distribution.json](skill-provenance/evals-distribution.json).

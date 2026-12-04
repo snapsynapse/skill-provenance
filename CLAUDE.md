@@ -9,15 +9,17 @@ Canonical site: https://skillprovenance.dev/ | Repo: snapsynapse/skill-provenanc
 - `skill-provenance/SKILL.md` -- the skill definition (what agents read)
 - `skill-provenance/MANIFEST.yaml` -- file inventory with roles, versions, SHA-256 hashes
 - `skill-provenance/CHANGELOG.md` -- rolling recent history (last 5 entries)
-- `skill-provenance/evals.json` -- 50 core evaluation scenarios
+- `skill-provenance/evals.json` -- 53 core evaluation scenarios
 - `skill-provenance/evals-distribution.json` -- 21 supplemental distribution evals
 - `skill-provenance/validate.sh` -- local hash verification script
 - `skill-provenance/package.sh` -- derived copy generator (strict/ClawHub)
 - `skill-provenance/references/standalone-verification.md` -- no-plugin verify/bootstrap path
 - `verify.sh` -- standalone wrapper pinned to the canonical validator
+- `validator-releases.txt` -- ledger of every released validator digest and its status
 - `action.yml` -- GitHub Actions Marketplace wrapper for bundle validation
 - `action-validate.sh` -- the action's entry point (inputs by environment, path after `--`)
 - `scripts/adversarial-agent-evals.sh` -- manual model-run adversarial evals graded by canary files
+- `examples/claude-code/` -- sample enforcement hook (`skill-gate.sh`), settings samples, and README; tested by `.github/scripts/test-skill-gate.sh`
 - `CHANGELOG.md` -- full append-only repo history
 - `AGENTS.md` -- detailed guide for agents working on this repo
 
@@ -72,11 +74,37 @@ Test locally: `claude --plugin-dir .`
 
 ## CI
 
-`.github/workflows/validate.yml` runs on push/PR to `main`. The job named `validate` is a required check in the `main` ruleset, so never rename or matrix it; `validate-macos` (Bash 3.2) and `shellcheck` are separate jobs. The `validate` job verifies bundle hashes via the repo's own `action.yml`, test-builds the strict and ClawHub packages, and runs `release-surface-check.sh`, `action-security-check.sh`, `test-validate.sh`, and `test-standalone-verify.sh`. All are bash scripts under `.github/scripts/` and `skill-provenance/`.
+`.github/workflows/validate.yml` runs on push/PR to `main`. The job named `validate` is a required check in the `main` ruleset, so never rename or matrix it; `validate-macos` (Bash 3.2) and `shellcheck` are separate jobs. The `validate` job verifies bundle hashes via the repo's own `action.yml`, test-builds the strict and ClawHub packages, and runs `release-surface-check.sh`, `action-security-check.sh`, `test-validate.sh`, `test-standalone-verify.sh`, and `test-skill-gate.sh`. All are bash scripts under `.github/scripts/` and `skill-provenance/`.
 
-## Current state (as of 2026-11-22 release)
+## Current state (as of the 7.2.0 release, 2026-12-04)
 
-- Stable public bundle release is `7.1.0`, the validator hardening release
+- Bundle `7.2.0` (2026-12-04) makes the validator
+  identify itself: every report ends with a `Validator` line (release and
+  SHA-256 of the script that ran), `validate.sh --version` prints the same,
+  and `validator-releases.txt` lists every released validator digest as
+  `current`, `superseded`, or `unsupported`. A change to `validate.sh` must
+  also change `VALIDATOR_RELEASE` in it and the ledger's `current` line;
+  `release-surface-check.sh` fails otherwise. Claude Code plugin is `0.4.0`;
+  the plugin `version` must change for installed copies to receive an update.
+  7.2.0 also adds approval binding: `validate.sh --approved-manifests=FILE`
+  fails unless FILE, a list of approved manifest digests kept outside the
+  bundle, lists the manifest digest. It is always strict and refuses
+  `--update`. The action's `approved-manifests` input reads the list from the
+  base branch on pull requests (`approved-manifests-source`: `auto`,
+  `base-branch`, or `file`), and `verify.sh` passes the option through.
+  `examples/claude-code/skill-gate.sh` is a sample hook that enforces the
+  approved list before a skill loads in Claude Code; it is a sample, is not
+  part of the bundle, and is not registered by this plugin. It must be
+  started as `/bin/bash -p` with an `args` list (no shell), and it rebuilds
+  its own environment; any change to it needs a regression test and a rerun
+  of `.github/scripts/test-skill-gate.sh` under both Bash versions and on
+  Linux. Three independent adversarial passes were run on it, and every
+  finding has a regression test. The adversarial
+  agent evals have ten cases and were last run against a model on
+  2026-12-04 (`claude-sonnet-5-5`, 10 of 10); rerun them before each
+  release, and after any change to a skill description, and record the
+  result under `validated_against`.
+- The release before it is `7.1.0`, the validator hardening release
   from the 2026-11-22 audit: `--strict` fails on `hash: null`,
   `--expect-manifest-sha256` binds a run to an out-of-band manifest digest,
   empty or option-shaped paths and a symlinked manifest are errors, manifest
@@ -90,7 +118,8 @@ Test locally: `claude --plugin-dir .`
 - Validation fails closed on unsafe or ambiguous paths, duplicates, missing
   inventories, symlink components, and unlisted entries. Packaging revalidates through the
   same policy at each derived-package boundary.
-- The stable action reference is `snapsynapse/skill-provenance@v7.1.0`. GitHub Agent
+- The action reference in public docs is `snapsynapse/skill-provenance@v7.2.0`.
+  GitHub Agent
   Skill validation, exact-tag preview, and discovery search all pass.
 - Roadmap priorities are portfolio dogfooding, Agent Skill publication,
   evidence-led interop, and later optional signatures.

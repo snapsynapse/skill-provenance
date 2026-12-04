@@ -237,6 +237,143 @@ check_standalone_verifier() {
   echo "Standalone verifier pin OK: $actual_validator_hash from $validator_tag"
 }
 
+# The validator reports its own release and digest, and validator-releases.txt
+# maps every released validator digest to a status. A reader uses the pair to
+# tell a current validator from a stale one, so both must be true: the release
+# the validator names must carry these exact bytes, and the ledger must list
+# the current validator once, as current, with digests the tags really carry.
+check_validator_ledger() {
+  local ledger="validator-releases.txt"
+  local ledger_re='^([0-9a-f]{64}) ([0-9]+\.[0-9]+\.[0-9]+) ([0-9]+\.[0-9]+\.[0-9]+) (current|superseded|unsupported)$'
+  local actual_hash
+  local release
+  local bundle_version
+  local reported
+  local line
+  local digest
+  local first
+  local last
+  local status
+  local seen=" "
+  local current_count=0
+  local entries=0
+  local surface
+
+  [ -f "$ledger" ] || fail "$ledger missing"
+
+  actual_hash="$(sha256_hash skill-provenance/validate.sh)"
+  release="$(awk -F'"' '/^VALIDATOR_RELEASE=/ { print $2; exit }' skill-provenance/validate.sh)"
+  bundle_version="$(awk '/^bundle_version:/ { print $2; exit }' skill-provenance/MANIFEST.yaml)"
+
+  [[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+    fail "validate.sh VALIDATOR_RELEASE is not a release number: '$release'"
+  require_tagged_hash "validate.sh VALIDATOR_RELEASE" "v${release}" \
+    skill-provenance/validate.sh "$actual_hash"
+
+  reported="$(./skill-provenance/validate.sh --version)"
+  [ "$reported" = "skill-provenance validate.sh ${release} sha256:${actual_hash}" ] ||
+    fail "validate.sh --version reports '$reported', not release ${release} with digest ${actual_hash}"
+
+  while IFS= read -r line; do
+    case "$line" in
+      ""|"#"*) continue ;;
+    esac
+    [[ "$line" =~ $ledger_re ]] || fail "$ledger has a malformed line: $line"
+    digest="${BASH_REMATCH[1]}"
+    first="${BASH_REMATCH[2]}"
+    last="${BASH_REMATCH[3]}"
+    status="${BASH_REMATCH[4]}"
+    entries=$((entries + 1))
+
+    case "$seen" in
+      *" $digest "*) fail "$ledger lists digest $digest more than once" ;;
+    esac
+    seen="${seen}${digest} "
+
+    if [ "$status" = "current" ]; then
+      current_count=$((current_count + 1))
+      [ "$digest" = "$actual_hash" ] ||
+        fail "$ledger marks $digest current, but validate.sh hashes to $actual_hash"
+      [ "$first" = "$release" ] ||
+        fail "$ledger says the current validator first shipped in $first; validate.sh names $release"
+      [ "$last" = "$bundle_version" ] ||
+        fail "$ledger says the current validator last shipped in $last; the bundle is $bundle_version"
+    else
+      [ "$digest" != "$actual_hash" ] ||
+        fail "$ledger marks the current validator $status"
+    fi
+
+    require_tagged_hash "$ledger first-release" "v${first}" skill-provenance/validate.sh "$digest"
+    if [ "$last" != "$first" ]; then
+      require_tagged_hash "$ledger last-release" "v${last}" skill-provenance/validate.sh "$digest"
+    fi
+  done < "$ledger"
+
+  [ "$current_count" = "1" ] ||
+    fail "$ledger must mark exactly one validator current; found $current_count"
+
+  grep -Fxq "## Security fixes by release" SECURITY.md ||
+    fail "SECURITY.md has no 'Security fixes by release' section, which $ledger points to"
+
+  # Agents are told to report the validator's identity line and to treat a
+  # missing one as an old validator. Keep an edit from dropping that.
+  for surface in skills/validate/SKILL.md skills/open/SKILL.md \
+    skills/close/SKILL.md skill-provenance/SKILL.md \
+    skill-provenance/references/standalone-verification.md; do
+    grep -Fq '`Validator` line' "$surface" ||
+      fail "$surface no longer tells the reader to report the validator's identity line"
+  done
+  for surface in README.md SECURITY.md llms.txt \
+    skill-provenance/references/standalone-verification.md; do
+    grep -Fq "skillprovenance.dev/validator-releases.txt" "$surface" ||
+      fail "$surface does not point to the validator release ledger"
+  done
+
+  echo "Validator ledger OK: ${entries} validators, current ${release} ${actual_hash}"
+}
+
+# Approval binding has three entry points that must stay in step: the
+# validator option, the wrapper's pass-through, and the action inputs. The
+# agent-facing files must keep the rule that an agent never approves a bundle
+# itself, and the public docs must keep saying what the option does not do.
+check_approval_surfaces() {
+  local surface
+  local input
+
+  ./skill-provenance/validate.sh --help | grep -Fq -- '--approved-manifests=FILE' ||
+    fail "validate.sh --help does not list --approved-manifests"
+  grep -Fq -- '--approved-manifests=*' verify.sh ||
+    fail "verify.sh does not pass --approved-manifests through"
+  for input in approved-manifests approved-manifests-source; do
+    grep -Eq "^  ${input}:\$" action.yml ||
+      fail "action.yml has no ${input} input"
+    grep -Fq "\`${input}" README.md ||
+      fail "README.md does not document the action's ${input} input"
+  done
+  grep -Fq 'validator_args+=("--approved-manifests=' action-validate.sh ||
+    fail "action-validate.sh does not pass the approved list to the validator"
+
+  for surface in skills/validate/SKILL.md skills/open/SKILL.md \
+    skill-provenance/SKILL.md; do
+    grep -Fq -- '--approved-manifests=FILE' "$surface" ||
+      fail "$surface no longer names --approved-manifests"
+    grep -Fq 'Approval NOT LISTED' "$surface" ||
+      fail "$surface no longer says what to do when a bundle is not on the approved list"
+    grep -Eq 'Never create (it|or edit)' "$surface" ||
+      fail "$surface no longer tells the agent never to create or edit the approved list"
+  done
+  for surface in README.md SECURITY.md skill-provenance/README.md \
+    skill-provenance/references/standalone-verification.md \
+    skill-provenance/references/platforms-and-trust.md; do
+    grep -Fq -- 'approved-manifests' "$surface" ||
+      fail "$surface does not document the approved list"
+  done
+  grep -Fq '## Approval binding' SECURITY.md ||
+    fail "SECURITY.md has no 'Approval binding' section"
+
+  echo "Approval binding surfaces OK"
+}
+
 # Every surface that tells a reader to download the wrapper must name one
 # exact release tag and show the SHA-256 of the wrapper that tag carries.
 check_wrapper_download_surfaces() {
@@ -542,6 +679,8 @@ check_release_tag_families
 check_assistant_guide_manifest
 check_assistant_guide_pins
 check_standalone_verifier
+check_validator_ledger
+check_approval_surfaces
 check_wrapper_download_surfaces
 check_trusted_validator_instructions
 check_readme_trial

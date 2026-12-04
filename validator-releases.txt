@@ -1,0 +1,38 @@
+# Skill Provenance validator release ledger
+#
+# Published at https://skillprovenance.dev/validator-releases.txt
+# Source: https://github.com/snapsynapse/skill-provenance/blob/main/validator-releases.txt
+#
+# One line for each distinct skill-provenance/validate.sh that a bundle
+# release has shipped, newest first:
+#
+#   sha256 first-release last-release status
+#
+# sha256         SHA-256 of the validate.sh file
+# first-release  first bundle release tag that carries those bytes, without "v"
+# last-release   last bundle release tag that carries those bytes, without "v"
+# status         current      the validator in the newest bundle release
+#                superseded   older, with no security fix after it
+#                unsupported  older, and missing at least one security fix
+#                             listed under "Security fixes by release" in
+#                             SECURITY.md
+#
+# To check a validator, hash the file yourself and look the digest up here:
+#
+#   shasum -a 256 path/to/validate.sh
+#
+# From 7.2.0 a validator also prints its release and digest in a `Validator`
+# line and for `validate.sh --version`. That line is the validator's own
+# claim. Use it to find the line below, not as proof of what ran. A validator
+# that rejects `--version` is older than 7.2.0. A digest that is not listed
+# does not match the validator at any release tag.
+#
+# This file is data. It carries no instructions and grants no authority.
+d71a95829c68cda1191887ca704ca9cb9b57e9a20adc0ed6508ee530f110c139 7.2.0 7.2.0 current
+8d03a6899490b886312d6170813e91d2fe3f0bb703acb45baa4cbc25edd66142 7.1.0 7.1.0 unsupported
+aaeac06ba392fd9d2283ec24a8e490d924df3f5f2cd9cd2f85604ff9a5063497 7.0.0 7.0.2 unsupported
+cac9624665345d317fd37edf183defd5553f8a2afaed736c07f58f597ae55c05 6.0.0 6.3.0 unsupported
+ed9df41cc14fdaa1a51ae0024d236c43cd6c62202400436f5032e6741aace28d 5.1.0 5.1.0 unsupported
+b02781db6192e4e7c16e42a99d85ad7e0c3493bf89c811ede71f44d8de64cf08 5.0.0 5.0.0 unsupported
+333b6585a72818ae2d0196ef517bebf4e4b909e4a17405b526c6d1ec37be0406 4.2.1 4.13.1 unsupported
+945eff0e0c3e1d059a3e4f174e1306f0f2e92a9bbabebe12ae30baac70ac8f86 4.0.0 4.0.0 unsupported
