@@ -7,6 +7,36 @@ The in-bundle file at `skill-provenance/CHANGELOG.md` is the active changelog
 that travels with the skill bundle and keeps only the five most recent entries
 to limit package weight. Older history remains here in the repo root.
 
+## guidecheck-1.5.0 - 2026-12-04 (assistant guide only)
+Moves the assistant guide's pins from bundle 7.1.0 to bundle 7.2.0, so the
+guide runs the current validator.
+- .well-known/assistant-guide.txt and its root mirror: Guide 1.5.0.
+  `applies-to` is `skill-provenance 7.2.0`. `clone-bundle` clones tag
+  `v7.2.0`. `check-release-commit` expects
+  `b9542f8d3feae176b66487ce2c7d377172601fea`, the commit that tag names.
+  `verify-integrity` declares `exec-sha256`
+  `d71a95829c68cda1191887ca704ca9cb9b57e9a20adc0ed6508ee530f110c139` for
+  `validate.sh`, the validator `validator-releases.txt` lists as `current`,
+  and runs it with `--expect-manifest-sha256` set to
+  `ca74fa34cb2afe821a4ede4210397a539a8bd899c0e3188482484fed3312159c`.
+  Nothing else in the guide changed, and its size is the same.
+- .well-known/assistant-guide-manifest.txt and its root mirror: guide
+  version, digest
+  (`fc5529b550d169da858c382a930c2d253c1f6e61ebe5a0892b244a30d6d4ce82`),
+  release URL, and release date for 1.5.0.
+- docs/release-provenance.md and ROADMAP.md: Describe what guide 1.5.0 pins.
+- Verification. The guide's four actions were run as written against the
+  published `v7.2.0` tag: the clone, the commit check, and the integrity
+  check all gave the pinned values, and the integrity check failed when
+  given the 7.1.0 manifest digest instead. `release-surface-check.sh`
+  confirms the tag, commit, validator digest, and manifest digest against
+  the tag, and that the guide and both sidecars agree. GuideCheck reference
+  verifier 2.0.0 reports Level 3 for the guide, alone and with its sidecar,
+  the same result as guide 1.4.0.
+- Not changed: the bundle, the validator, and the wrapper. The DNS TXT
+  record at `_assistant-guide.skillprovenance.dev` is set to this guide's
+  hash after the guide is published.
+
 ## 7.2.0 - 2026-12-04
 First step on the first High finding of the 2026-12-03 security audit: no
 update or revocation channel. An installed copy keeps the validator it was

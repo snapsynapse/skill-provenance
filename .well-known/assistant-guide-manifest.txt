@@ -1,11 +1,11 @@
 guide-path: /.well-known/assistant-guide.txt
-guide-version: 1.4.0
-guide-sha256: aa5073e648b98cd27b07d2376c13b1dcd6291cf3a667741a485cfb9c165da79b
+guide-version: 1.5.0
+guide-sha256: fc5529b550d169da858c382a930c2d253c1f6e61ebe5a0892b244a30d6d4ce82
 guide-bytes: 7937
-immutable-release-url: https://github.com/snapsynapse/skill-provenance/releases/tag/guidecheck-1.4.0
+immutable-release-url: https://github.com/snapsynapse/skill-provenance/releases/tag/guidecheck-1.5.0
 profile: human-verifiable-assistant-guide
 profile-version: 2.0.0
 canonical-url: https://skillprovenance.dev/.well-known/assistant-guide.txt
 repository-url: https://github.com/snapsynapse/skill-provenance
-released-at: 2026-11-22T00:00:00Z
+released-at: 2026-12-04T00:00:00Z
 changelog-url: https://github.com/snapsynapse/skill-provenance/blob/main/CHANGELOG.md
