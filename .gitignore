@@ -29,3 +29,8 @@ working/
 # --- search evidence privacy (2026-08-20) ---
 .playwright-mcp/
 .search-evidence-private/
+
+# --- baseline additions (automated audit 2026-12-10) ---
+.vercel/
+dist/
+.claude/
