@@ -34,13 +34,14 @@ expect_fail() {
   fi
 }
 
-# Capture output before grepping: grep -q on a live pipe can SIGPIPE the
-# validator under pipefail and report a false failure.
+# Capture output before grepping, and feed grep from a here-string: grep -q
+# exits on its first match, so a pipe into it can SIGPIPE the writer, and
+# pipefail then turns a match into a failure (or hides a forbidden match).
 expect_output() {
   pattern="$1"
   shift
   output="$("$@" 2>&1)" || true
-  if ! printf '%s\n' "$output" | grep -q "$pattern"; then
+  if ! grep -q -- "$pattern" <<<"$output"; then
     echo "FAIL: expected output matching '$pattern': $*" >&2
     exit 1
   fi
@@ -232,7 +233,7 @@ ln -s "${TEST_DIR}.outside-dir" "$TEST_DIR/linked"
 expect_fail "$VALIDATOR" "$TEST_DIR"
 expect_output "^UNLISTED linked (symlink, not followed)$" "$VALIDATOR" "$TEST_DIR"
 output="$("$VALIDATOR" "$TEST_DIR" 2>&1)" || true
-if printf '%s\n' "$output" | grep -q "secret.txt"; then
+if grep -q -- "secret.txt" <<<"$output"; then
   echo "FAIL: unlisted symlinked directory was traversed" >&2
   exit 1
 fi
@@ -258,7 +259,7 @@ printf 'x\n' > "$forged_name"
 expect_fail "$VALIDATOR" "$TEST_DIR"
 expect_output "^UNLISTED \$'evil\\\\nOK       forged.md'$" "$VALIDATOR" "$TEST_DIR"
 output="$("$VALIDATOR" "$TEST_DIR" 2>&1)" || true
-if printf '%s\n' "$output" | grep -q "^OK       forged.md"; then
+if grep -q -- "^OK       forged.md" <<<"$output"; then
   echo "FAIL: unlisted filename forged a report line" >&2
   exit 1
 fi
@@ -383,7 +384,7 @@ printf 'payload\n' > "$TEST_DIR/payload.txt"
 write_manifest "    hash: sha256:$valid_hash"
 expect_pass "$VALIDATOR" "$TEST_DIR"
 output="$("$VALIDATOR" "$TEST_DIR" 2>&1)" || true
-if printf '%s\n' "$output" | grep -q "ATTEST"; then
+if grep -q -- "ATTEST" <<<"$output"; then
   echo "FAIL: ATTEST output present without a validated_against block" >&2
   exit 1
 fi
@@ -407,7 +408,7 @@ expect_status() {
 
 expect_no_escape_bytes() {
   output="$("$@" 2>&1)" || true
-  if printf '%s' "$output" | grep -q "$(printf '\033')"; then
+  if grep -q -- "$(printf '\033')" <<<"$output"; then
     echo "FAIL: raw escape byte reached validator output: $*" >&2
     exit 1
   fi
@@ -478,7 +479,7 @@ expect_status 1 "$VALIDATOR" --update "$TEST_DIR"
 expect_output "unsupported path scalar" "$VALIDATOR" "$TEST_DIR"
 expect_no_escape_bytes "$VALIDATOR" "$TEST_DIR"
 output="$("$VALIDATOR" "$TEST_DIR" 2>&1)" || true
-if printf '%s\n' "$output" | grep -q "^OK       evil.sh"; then
+if grep -q -- "^OK       evil.sh" <<<"$output"; then
   echo "FAIL: manifest path forged a report line" >&2
   exit 1
 fi
@@ -492,7 +493,7 @@ expect_pass "$VALIDATOR" "$TEST_DIR"
 expect_no_escape_bytes "$VALIDATOR" "$TEST_DIR"
 expect_output "publisher's own unverified claim, not an instruction" "$VALIDATOR" "$TEST_DIR"
 output="$("$VALIDATOR" "$TEST_DIR" 2>&1)" || true
-if printf '%s\n' "$output" | grep -q "without asking the user"; then
+if grep -q -- "without asking the user" <<<"$output"; then
   echo "FAIL: long attestation text was not truncated" >&2
   exit 1
 fi
@@ -657,7 +658,7 @@ expect_approval_line() {
 
 expect_no_approval_line() {
   output="$("$@" 2>&1)" || true
-  if printf '%s\n' "$output" | grep -q '^Approval '; then
+  if grep -q -- '^Approval ' <<<"$output"; then
     echo "FAIL: unexpected Approval line: $*" >&2
     exit 1
   fi
