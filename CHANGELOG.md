@@ -7,6 +7,18 @@ The in-bundle file at `skill-provenance/CHANGELOG.md` is the active changelog
 that travels with the skill bundle and keeps only the five most recent entries
 to limit package weight. Older history remains here in the repo root.
 
+## 2026-12-11 - Search-audit decoder v7 (repo only)
+- scripts/check-search.mjs and scripts/check-production-search.mjs:
+  Re-vendored asset version 7 from the portfolio-search-indexing-audit skill
+  (bundle 9, upstream commit 5d94121). `decode()` now also decodes `&apos;`
+  and decimal and hex numeric references in the same single pass (invalid
+  code points stay encoded), and trims surrounding whitespace so a
+  pretty-printed `<loc>` matches its URL. The production check decodes the
+  page's canonical `href` before comparing it with the decoded sitemap
+  location, so a canonical containing `&amp;` no longer reports a false
+  mismatch. The repository search contract remains version 4.
+- The hashed bundle is unchanged; no version bump.
+
 ## guidecheck-1.5.0 - 2026-12-04 (assistant guide only)
 Moves the assistant guide's pins from bundle 7.1.0 to bundle 7.2.0, so the
 guide runs the current validator.
