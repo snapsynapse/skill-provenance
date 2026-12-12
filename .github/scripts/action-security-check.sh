@@ -39,7 +39,7 @@ check_input_transport "expected-manifest-sha256" "EXPECTED_MANIFEST_SHA256"
 check_input_transport "approved-manifests" "APPROVED_MANIFESTS"
 check_input_transport "approved-manifests-source" "APPROVED_MANIFESTS_SOURCE"
 
-if grep -E '^[[:space:]]*run:' "$action_file" | grep -q '\${{'; then
+if grep -Eq '^[[:space:]]*run:.*\$\{\{' "$action_file"; then
   fail "a run line interpolates an expression"
 fi
 grep -Eq "^[[:space:]]*run:[[:space:]]*'\"\\\$GITHUB_ACTION_PATH/action-validate.sh\"'[[:space:]]*$" "$action_file" ||
