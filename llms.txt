@@ -31,6 +31,7 @@ Most ecosystem tools track source, registry, install, or deployment state. Skill
 
 ## Links
 
+- Maintainer: Snap Synapse, https://snapsynapse.com/
 - Canonical site: https://skillprovenance.dev/
 - GitHub: https://github.com/snapsynapse/skill-provenance
 - Stable bundle release: https://github.com/snapsynapse/skill-provenance/releases/tag/v7.2.0
@@ -49,7 +50,6 @@ Most ecosystem tools track source, registry, install, or deployment state. Skill
 
 - Knowledge as Code: https://knowledge-as-code.com/
 - Graceful Boundaries: https://gracefulboundaries.dev/
-- PAICE.work Open Patterns: https://paice.work/
 
 ## License
 

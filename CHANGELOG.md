@@ -7,6 +7,11 @@ The in-bundle file at `skill-provenance/CHANGELOG.md` is the active changelog
 that travels with the skill bundle and keeps only the five most recent entries
 to limit package weight. Older history remains here in the repo root.
 
+## 2026-12-31 - Project maintenance (repo only)
+- README.md, AGENTS.md, SPONSORS.md, .github/FUNDING.yml and llms.txt identify Snap Synapse as maintainer. Funding destinations and historical attribution are unchanged.
+- index.html and sitemap.xml update the byline, publisher, related metadata and modification date. The original copyright notice remains.
+- robots.txt applies the same repository document exclusions to named and unlisted crawlers.
+
 ## 2026-12-11 - Search-audit decoder v7 (repo only)
 - scripts/check-search.mjs and scripts/check-production-search.mjs:
   Re-vendored asset version 7 from the portfolio-search-indexing-audit skill

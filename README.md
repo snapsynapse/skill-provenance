@@ -705,7 +705,7 @@ See the full [README.md](skill-provenance/README.md) inside the skill bundle for
   distributing packages while this repo keeps authoring bundles auditable.
 - **[Skillman](https://github.com/pi0/skillman)** -- JS/TS skill manager (`npx skillman add`). Installs, updates, and organizes agent skills from npm and GitHub. Consumer-side; skill-provenance is author-side.
 - **[Skillman (Python)](https://github.com/chrisvoncsefalvay/skillman)** -- Python CLI that installs and locks agent skills from GitHub repos (`skills.toml` + `skills.lock`). Consumer-side package manager for Python toolchains.
-- **[Graceful Boundaries](https://github.com/snapsynapse/graceful-boundaries)** -- A specification for how services communicate operational limits to humans and autonomous agents. Also a PAICE.work project.
+- **[Graceful Boundaries](https://github.com/snapsynapse/graceful-boundaries)** -- A specification for how services communicate operational limits to humans and autonomous agents.
 
 
 ## Sponsor
@@ -719,7 +719,7 @@ Skill Provenance is free and open. If your team builds or distributes agent skil
 
 ## About
 
-Skill Provenance is a [PAICE.work](https://paice.work/) project. PAICE.work PBC is a public benefit corporation building infrastructure for productive collaboration between humans and autonomous agents. Trustworthy agent infrastructure requires knowing what you're running, where it came from, and whether it's current -- that's what this skill provides.
+[Snap Synapse](https://snapsynapse.com/) maintains Skill Provenance. Sam Rogers originally developed it for PAICE.work PBC.
 
 
 ## Contributing
