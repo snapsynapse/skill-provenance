@@ -1,6 +1,6 @@
 # Sponsors
 
-Skill Provenance is a [PAICE.work](https://paice.work/) project, maintained as open infrastructure for trustworthy agent tooling.
+[Snap Synapse](https://snapsynapse.com/) maintains Skill Provenance as open infrastructure for trustworthy agent tooling.
 
 Thank you to the following sponsors for supporting this work:
 

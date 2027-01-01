@@ -1,5 +1,9 @@
 # Agents Guide
 
+Project status: Active (repostatus.org), as of 2026-12-10.
+
+Snap Synapse maintains this project. Preserve historical release attribution and copyright notices when updating current maintenance information. GitHub Pages serves the repository root. Keep private material out of tracked files, including files excluded from crawling.
+
 Instructions for AI agents (Claude, Codex, Gemini CLI, etc.) working on this repository. This metaskill is also published to [ClawHub](https://clawhub.com) for discovery by OpenClaw agents.
 
 
